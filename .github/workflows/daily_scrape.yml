@@ -1,0 +1,25 @@
+name: Gunluk Firsat Tarayici
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # Her gün UTC 06:00 (Türkiye 09:00) otomatik çalışır
+  workflow_dispatch:      # İsterseniz GitHub'dan tek tıkla manuel başlatabilirsiniz
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Veri toplama betigini calistir
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scraper.py

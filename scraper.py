@@ -1,14 +1,20 @@
 import os
 import json
+import re
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
 
-SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+def clean_url(u):
+    # Olası [https://...] markdown veya boşluk hatalarını otomatik temizler
+    u = u.strip()
+    m = re.search(r"https?://[^\s\]\)]+", u)
+    return m.group(0).rstrip("/") if m else u.rstrip("/")
 
-# ABD App Store Ücretsiz ve Yeni Öne Çıkan Uygulamalar (Resmi RSS)
+SUPABASE_URL = clean_url(os.environ["SUPABASE_URL"])
+SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
+
 APPLE_RSS_URL = "https://rss.applemarketingtools.com/api/v2/us/apps/top-free/10/apps.json"
 
 def fetch_json(url, headers=None, data=None, method="GET"):
@@ -65,9 +71,10 @@ def upsert_to_supabase(record):
         return resp.status
 
 def main():
+    print(f"Supabase URL kullanılıyor: {SUPABASE_URL}")
     print("Apple RSS verisi çekiliyor...")
     rss = fetch_json(APPLE_RSS_URL)
-    results = rss.get("feed", {}).get("results", [])[:5]  # Günlük kota dostu 5 uygulama
+    results = rss.get("feed", {}).get("results", [])[:5]
 
     for app in results:
         app_id = app.get("id")

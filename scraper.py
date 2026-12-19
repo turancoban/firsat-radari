@@ -1,192 +1,349 @@
 import os
 import json
-import re
 import time
-import urllib.request
-import urllib.error
-from datetime import datetime, timezone
+import re
+import requests
+from google import genai
+from google.genai import types
+from supabase import create_client, Client
+from google_play_scraper import app as gp_app, search as gp_search
 
-def clean_url(u):
-    u = u.strip()
-    m = re.search(r"https?://[^\s\]\)]+", u)
-    return m.group(0).rstrip("/") if m else u.rstrip("/")
+# --- AYARLAR VE GİZLİ ANAHTARLAR ---
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 
-SUPABASE_URL = clean_url(os.environ["SUPABASE_URL"])
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+client = genai.Client(api_key=GEMINI_API_KEY)
 
-# En iyi 10 mobil pazar (Apple RSS ülke kodları)
-COUNTRIES = [
-    ("us", "ABD"),
-    ("gb", "İngiltere"),
-    ("ca", "Kanada"),
-    ("au", "Avustralya"),
-    ("de", "Almanya"),
-    ("fr", "Fransa"),
-    ("nl", "Hollanda"),
-    ("jp", "Japonya"),
-    ("kr", "Güney Kore"),
-    ("tr", "Türkiye"),
-]
+# Model adı (daha önceki çalışan kurulumuna uygun)
+GEMINI_MODEL = "models/gemini-3.5-flash-lite"
 
-BIG_BRANDS = (
-    "chatgpt", "claude", "tiktok", "instagram", "facebook", "meta", "whatsapp",
-    "youtube", "netflix", "spotify", "google", "amazon", "uber", "snapchat",
-    "telegram", "discord", "twitter", "threads", "temu", "shein", "capcut",
-    "microsoft", "apple", "cash app", "paypal", "venmo", "doordash", "roblox",
-    "binance", "revolut", "paypal", "aliexpress", "trendyol", "hepsiburada",
-    "yemeksepeti", "getir", "e-devlet", "garanti", "akbank", "ziraat", "enpara"
-)
+COUNTRIES = ["us", "gb", "ca", "au", "de", "fr", "nl", "jp", "kr", "tr"]
 
-def fetch_json(url, headers=None, data=None, method="GET", retries=2):
-    for attempt in range(retries):
-        req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="ignore")
-            if e.code == 503 and attempt < retries - 1:
-                print(f"503 yoğunluk algılandı, 8 sn beklenip tekrar deneniyor...")
-                time.sleep(8)
-                continue
-            raise RuntimeError(f"HTTP {e.code}: {err_body}")
+# Her ülkeden çekilecek limitler
+LIMIT_PER_BUCKET = 3  # 3 iOS App + 3 iOS Game + 3 GP App + 3 GP Game
 
-def get_available_gemini_model():
-    url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
-    data = fetch_json(url)
-    banned = ("tts", "image", "audio", "embedding", "imagen", "veo", "aqa")
-    models = [
-        m["name"] for m in data.get("models", [])
-        if "generateContent" in m.get("supportedGenerationMethods", [])
-        and not any(b in m["name"].lower() for b in banned)
-    ]
-    for pref in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash", "gemini-2.5-flash"]:
-        for m in models:
-            if m.endswith(pref):
-                return m
-    for pref in ["flash", "pro"]:
-        for m in models:
-            if pref in m.lower():
-                return m
-    if models:
-        return models[0]
-    raise RuntimeError("Hesapta uygun metin Gemini modeli bulunamadı.")
+# Dev markalar filtresi (küçük harf)
+BIG_BRANDS = {
+    "google", "meta", "facebook", "instagram", "whatsapp", "threads", "tiktok",
+    "bytedance", "snapchat", "snap", "twitter", "x corp", "youtube", "netflix",
+    "disney", "spotify", "amazon", "apple", "microsoft", "openai", "chatgpt",
+    "anthropic", "claude", "uber", "lyft", "doordash", "airbnb", "booking",
+    "paypal", "stripe", "coinbase", "binance", "robinhood", "telegram", "discord",
+    "zoom", "slack", "notion", "canva", "adobe", "capcut", "temu", "shein",
+    "aliexpress", "trendyol", "hepsiburada", "getir", "yemeksepeti", "sahibinden",
+    "roblox", "supercell", "king", "zynga", "electronic arts", "ea", "activision",
+    "tencent", "mihoyo", "hoyoverse", "epic games", "nintendo", "playstation",
+    "sony", "ubisoft", "take-two", "bandai", "konami", "square enix", "gameloft",
+    "miniclip", "voodoo", "saygames", "azur games", "dream games", "peak games",
+    "linkedin", "reddit", "pinterest", "twitch", "shazam", "duolingo", "tinder",
+    "bumble", "hinge", "strava", "myfitnesspal", "calm", "headspace"
+}
 
-def analyze_with_gemini(app_name, category, country_name, model_name):
-    prompt = f"""
-    {country_name} App Store'da yükselen '{app_name}' (Kategori: {category}) uygulaması için bağımsız bir geliştiricinin klon/iyileştirme fırsatını niş açıdan analiz et.
-    Sadece geçerli bir JSON nesnesi döndür (markdown veya ```json kullanma):
-    {{
-      "type": "Uygulama",
-      "score": 82,
-      "growth": 240,
-      "rating": 3.8,
-      "clones": 2,
-      "difficulty": "Kolay",
-      "revenue": "Abonelik",
-      "summary": "Tek cümlelik Türkçe özet.",
-      "why_opportunity": "Neden şimdi fırsat olduğunu anlatan 2 cümlelik Türkçe analiz.",
-      "complaints": [
-        {{"pct": 45, "label": "Olası temel kullanıcı şikayeti 1"}},
-        {{"pct": 35, "label": "Olası temel kullanıcı şikayeti 2"}},
-        {{"pct": 20, "label": "Olası temel kullanıcı şikayeti 3"}}
-      ],
-      "roadmap": [
-        "MVP için 1. iyileştirme adımı",
-        "MVP için 2. iyileştirme adımı",
-        "MVP için 3. iyileştirme adımı"
-      ]
-    }}
+COUNTRY_LABELS = {
+    "us": "ABD", "gb": "İngiltere", "ca": "Kanada", "au": "Avustralya",
+    "de": "Almanya", "fr": "Fransa", "nl": "Hollanda", "jp": "Japonya",
+    "kr": "Güney Kore", "tr": "Türkiye"
+}
+
+# Google Play keşif sorguları (ücretsiz popüler niş/yükselen uygulamalar için)
+GP_APP_QUERIES = {
+    "us": "productivity habit tracker ai",
+    "gb": "finance budget habit tracker",
+    "ca": "utility planner scanner",
+    "au": "fitness meal planner habit",
+    "de": "haushalt planung produktivitat",
+    "fr": "organisation budget habitudes",
+    "nl": "planning budget gewoontes",
+    "jp": "家計簿 タスク管理 AI",
+    "kr": "일정관리 가계부 습관",
+    "tr": "verimlilik bütçe alışkanlık takip"
+}
+
+GP_GAME_QUERIES = {
+    "us": "indie puzzle casual game",
+    "gb": "puzzle merge casual game",
+    "ca": "arcade trivia puzzle game",
+    "au": "idle merge puzzle game",
+    "de": "rätsel casual spiel",
+    "fr": "puzzle jeu de mots casual",
+    "nl": "puzzel casual spel",
+    "jp": "パズル カジュアル ゲーム",
+    "kr": "퍼즐 캐주얼 게임",
+    "tr": "zeka bulmaca kelime oyunu"
+}
+
+
+def normalize_name(name: str) -> str:
+    """Tekilleştirme için uygulama adını sadeleştirir."""
+    if not name:
+        return ""
+    base = re.split(r"[:\-–|]", name)[0]
+    cleaned = re.sub(r"[^a-z0-9ğüşıöç]", "", base.lower())
+    return cleaned.strip()
+
+
+def is_big_brand(app_name: str, developer: str) -> bool:
+    combined = f"{app_name} {developer}".lower()
+    for brand in BIG_BRANDS:
+        if brand in combined:
+            return True
+    return False
+
+
+def fetch_itunes_rss(country: str, feed_type: str, limit: int = 3) -> list[dict]:
     """
-    url = "ht" + "tps://" + f"[generativelanguage.googleapis.com/v1beta/](https://generativelanguage.googleapis.com/v1beta/){model_name}:generateContent?key={GEMINI_API_KEY}"
-    payload = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json"}
-    }).encode("utf-8")
-    res = fetch_json(url, headers={"Content-Type": "application/json"}, data=payload, method="POST")
-    text = res["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    iTunes Marketing Tools RSS beslemesinden uygulama/oyun çeker.
+    feed_type: 'apps' veya 'games'
+    """
+    results = []
+    if feed_type == "apps":
+        url = f"https://rss.applemarketingtools.com/api/v2/{country}/apps/top-free/30/apps.json"
+    else:
+        url = f"https://rss.applemarketingtools.com/api/v2/{country}/apps/top-free/30/games.json"
 
-def upsert_to_supabase(record):
-    url = f"{SUPABASE_URL}/rest/v1/opportunities?on_conflict=external_id"
-    headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": f"Bearer {SUPABASE_KEY}",
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates"
-    }
-    data = json.dumps(record).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.status
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"Supabase HTTP {e.code}: {err_body}")
+        resp = requests.get(url, timeout=15)
+        if resp.status_code != 200:
+            # Yedek eski iTunes RSS endpoint
+            genre_id = "6014" if feed_type == "games" else ""
+            genre_path = f"/genre={genre_id}" if genre_id else ""
+            fallback_url = f"https://itunes.apple.com/{country}/rss/topfreeapplications/limit=30{genre_path}/json"
+            resp = requests.get(fallback_url, timeout=15)
+            resp.raise_for_status()
+            entries = resp.json().get("feed", {}).get("entry", [])
+            for e in entries:
+                name = e.get("im:name", {}).get("label", "")
+                dev = e.get("im:artist", {}).get("label", "")
+                if not name or is_big_brand(name, dev):
+                    continue
+                results.append({
+                    "name": name,
+                    "developer": dev,
+                    "category": e.get("category", {}).get("attributes", {}).get("label", "Genel"),
+                    "description": e.get("summary", {}).get("label", "")[:500],
+                    "store_url": e.get("link", {}).get("attributes", {}).get("href", ""),
+                    "platform": "iOS",
+                    "type": "Oyun" if feed_type == "games" else "Uygulama",
+                    "country": country,
+                })
+                if len(results) >= limit:
+                    break
+            return results
 
-def main():
-    print(f"Supabase URL: {SUPABASE_URL}")
-    model_name = get_available_gemini_model()
-    print(f"Kullanılan Gemini modeli: {model_name}")
+        items = resp.json().get("feed", {}).get("results", [])
+        for item in items:
+            name = item.get("name", "")
+            dev = item.get("artistName", "")
+            if not name or is_big_brand(name, dev):
+                continue
+            genres = [g.get("name", "") for g in item.get("genres", []) if g.get("name")]
+            category = genres[0] if genres else ("Oyun" if feed_type == "games" else "Uygulama")
+            results.append({
+                "name": name,
+                "developer": dev,
+                "category": category,
+                "description": f"{name} ({category}) - {dev} tarafından geliştirilen yükselen iOS {'oyunu' if feed_type == 'games' else 'uygulaması'}.",
+                "store_url": item.get("url", ""),
+                "platform": "iOS",
+                "type": "Oyun" if feed_type == "games" else "Uygulama",
+                "country": country,
+            })
+            if len(results) >= limit:
+                break
+    except Exception as e:
+        print(f"  [iOS HATASI] {country.upper()} ({feed_type}): {e}")
+    return results
 
-    for code, cname in COUNTRIES:
-        rss_url = f"[https://rss.applemarketingtools.com/api/v2/](https://rss.applemarketingtools.com/api/v2/){code}/apps/top-free/40/apps.json"
-        print(f"\n--- {cname} ({code.upper()}) taranıyor ---")
-        try:
-            rss = fetch_json(rss_url)
-            results = rss.get("feed", {}).get("results", [])
-        except Exception as e:
-            print(f"RSS hatası ({code}): {e}")
+
+def fetch_google_play(country: str, feed_type: str, limit: int = 3) -> list[dict]:
+    """google-play-scraper ile ülke bazlı uygulama veya oyun çeker."""
+    results = []
+    lang = "tr" if country == "tr" else ("ja" if country == "jp" else ("ko" if country == "kr" else ("de" if country == "de" else ("fr" if country == "fr" else ("nl" if country == "nl" else "en")))))
+    query = GP_GAME_QUERIES.get(country, "casual puzzle game") if feed_type == "games" else GP_APP_QUERIES.get(country, "productivity utility app")
+
+    try:
+        items = gp_search(query, lang=lang, country=country, n_hits=20)
+        for item in items:
+            name = item.get("title", "")
+            dev = item.get("developer", "")
+            app_id = item.get("appId", "")
+            if not name or not app_id or is_big_brand(name, dev):
+                continue
+
+            desc = item.get("description", "") or ""
+            genre = item.get("genre", "") or ("Oyun" if feed_type == "games" else "Uygulama")
+            # Açıklama boşsa detay çekmeyi dene
+            if len(desc) < 40:
+                try:
+                    detail = gp_app(app_id, lang=lang, country=country)
+                    desc = detail.get("summary") or detail.get("description", "")
+                    genre = detail.get("genre", genre)
+                except Exception:
+                    pass
+
+            results.append({
+                "name": name,
+                "developer": dev,
+                "category": genre,
+                "description": desc[:500].replace("\n", " "),
+                "store_url": f"https://play.google.com/store/apps/details?id={app_id}&gl={country}",
+                "platform": "Android",
+                "type": "Oyun" if feed_type == "games" else "Uygulama",
+                "country": country,
+            })
+            if len(results) >= limit:
+                break
+        time.sleep(0.8)  # Google Play rate-limit nezaketi
+    except Exception as e:
+        print(f"  [GP HATASI] {country.upper()} ({feed_type}): {e}")
+    return results
+
+
+def deduplicate_candidates(candidates: list[dict]) -> list[dict]:
+    """
+    Aynı uygulama/oyun hem App Store hem Google Play'de varsa tekilleştirir
+    ve platform bilgisini 'iOS & Android' olarak birleştirir.
+    """
+    seen_names: dict[str, dict] = {}
+    unique_list: list[dict] = []
+
+    for c in candidates:
+        key = normalize_name(c["name"])
+        if not key:
             continue
 
-        picked = 0
-        for app in results:
-            name = app.get("name", "Bilinmeyen Uygulama")
-            name_low = name.lower()
-            if any(b in name_low for b in BIG_BRANDS):
-                continue
+        if key in seen_names:
+            existing = seen_names[key]
+            existing_plat = existing.get("platform", "")
+            new_plat = c.get("platform", "")
+            if existing_plat != new_plat and "iOS & Android" not in existing_plat:
+                existing["platform"] = "iOS & Android"
+            # Daha uzun açıklama varsa güncelle
+            if len(c.get("description", "")) > len(existing.get("description", "")):
+                existing["description"] = c["description"]
+            continue
 
-            app_id = app.get("id")
-            genres = app.get("genres", [])
-            category = genres[0].get("name", "Genel") if genres else "Genel"
-            store_url = app.get("url", "")
-            external_id = f"ios-{code}-{app_id}"
+        seen_names[key] = c
+        unique_list.append(c)
 
-            print(f"Analiz ediliyor [{code.upper()}]: {name} ({category})")
-            try:
-                ai = analyze_with_gemini(name, category, cname, model_name)
-                record = {
-                    "external_id": external_id,
-                    "name": name,
-                    "icon": "📱",
-                    "type": ai.get("type", "Uygulama"),
-                    "category": category,
-                    "platform": "iOS",
-                    "country": code,
-                    "score": int(ai.get("score", 75)),
-                    "growth": int(ai.get("growth", 150)),
-                    "rating": float(ai.get("rating", 4.0)),
-                    "clones": int(ai.get("clones", 2)),
-                    "difficulty": ai.get("difficulty", "Orta"),
-                    "revenue": ai.get("revenue", "Abonelik"),
-                    "summary": ai.get("summary", ""),
-                    "spark": [15, 22, 30, 45, 62, 78, 90],
-                    "why_opportunity": ai.get("why_opportunity", ""),
-                    "complaints": ai.get("complaints", []),
-                    "roadmap": ai.get("roadmap", []),
-                    "store_url": store_url,
-                    "updated_at": datetime.now(timezone.utc).isoformat()
-                }
-                status = upsert_to_supabase(record)
-                print(f"Supabase kayıt başarılı ({status}): [{code.upper()}] {name}")
-                picked += 1
-                time.sleep(1.5)
-            except Exception as e:
-                print(f"Hata ({name}): {e}")
+    return unique_list
 
-            if picked >= 2:  # Ülke başı günde 2 niş uygulama (toplam ~20)
-                break
+
+def analyze_with_gemini(candidate: dict) -> dict | None:
+    """Gemini API ile fırsat analizi yapar (503 retry ve bekleme süreli)."""
+    country_label = COUNTRY_LABELS.get(candidate["country"], candidate["country"].upper())
+    prompt = f"""
+Sen bir mobil uygulama ve mikro-SaaS pazar analistisin. Aşağıdaki yükselen {candidate['type'].lower()} adayını Türkiye pazarı ve global indie geliştirici gözüyle değerlendir.
+
+Ad: {candidate['name']}
+Platform: {candidate['platform']}
+Tür: {candidate['type']}
+Kategori: {candidate['category']}
+Ülke: {country_label} ({candidate['country'].upper()})
+Geliştirici: {candidate['developer']}
+Özet: {candidate['description']}
+
+Sadece geçerli bir JSON objesi döndür (markdown kod bloğu olmadan). JSON alanları:
+{{
+  "app_name": "{candidate['name']}",
+  "category": "{candidate['category']}",
+  "summary": "Ne işe yaradığını anlatan 1-2 cümlelik net Türkçe özet",
+  "why_trending": "Neden şu an ilgi gördüğüne dair 1-2 cümlelik Türkçe analiz",
+  "clone_opportunity": "Bir solo geliştirici bu fikri nasıl farklılaştırıp daha iyi/niş bir versiyonunu yapabilir? (2 cümle Türkçe)",
+  "monetization": "Önerilen gelir modeli (ör. Freemium + Haftalık Abonelik, Reklam + IAP vb.)",
+  "difficulty": "Düşük | Orta | Yüksek",
+  "score": 1 ile 100 arasında tam sayı fırsat puanı,
+  "mvp_prompt": "Bu uygulamanın MVP'sini Lovable/Bolt/Cursor'da kurmak için kısa, net Türkçe prompt"
+}}
+"""
+
+    max_retries = 3
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.4,
+                ),
+            )
+            raw_text = (response.text or "").strip()
+            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+            return json.loads(raw_text)
+        except Exception as e:
+            err_str = str(e)
+            is_retryable = any(code in err_str for code in ["503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded"])
+            if is_retryable and attempt < max_retries:
+                wait_sec = 4 * (2 ** (attempt - 1))  # 4s -> 8s -> 16s
+                print(f"    [RETRY {attempt}/{max_retries}] {candidate['name']} için {wait_sec}s bekleniyor... ({err_str[:80]})")
+                time.sleep(wait_sec)
+            else:
+                print(f"    [GEMINI HATASI] {candidate['name']}: {err_str[:120]}")
+                return None
+    return None
+
+
+def main():
+    print("=== Fırsat Radarı Scraper v3 Başlatıldı ===")
+    all_candidates: list[dict] = []
+
+    for country in COUNTRIES:
+        print(f"\n[{country.upper()}] Veriler çekiliyor...")
+        ios_apps = fetch_itunes_rss(country, "apps", LIMIT_PER_BUCKET)
+        ios_games = fetch_itunes_rss(country, "games", LIMIT_PER_BUCKET)
+        gp_apps = fetch_google_play(country, "apps", LIMIT_PER_BUCKET)
+        gp_games = fetch_google_play(country, "games", LIMIT_PER_BUCKET)
+
+        country_total = ios_apps + ios_games + gp_apps + gp_games
+        print(f"  -> iOS App: {len(ios_apps)}, iOS Game: {len(ios_games)}, GP App: {len(gp_apps)}, GP Game: {len(gp_games)}")
+        all_candidates.extend(country_total)
+        time.sleep(0.5)
+
+    # App Store & Google Play ortak olanları tekilleştir
+    unique_candidates = deduplicate_candidates(all_candidates)
+    print(f"\nToplam aday: {len(all_candidates)} | Tekilleştirilmiş aday: {len(unique_candidates)}")
+
+    saved_count = 0
+    failed_count = 0
+
+    for idx, candidate in enumerate(unique_candidates, start=1):
+        print(f"\n[{idx}/{len(unique_candidates)}] Analiz: {candidate['name']} ({candidate['country'].upper()} | {candidate['platform']} | {candidate['type']})")
+        analysis = analyze_with_gemini(candidate)
+        if not analysis:
+            failed_count += 1
+            continue
+
+        record = {
+            "app_name": analysis.get("app_name", candidate["name"]),
+            "category": analysis.get("category", candidate["category"]),
+            "platform": candidate["platform"],
+            "country": candidate["country"],
+            "store_url": candidate["store_url"],
+            "summary": analysis.get("summary", ""),
+            "why_trending": analysis.get("why_trending", ""),
+            "clone_opportunity": analysis.get("clone_opportunity", ""),
+            "monetization": analysis.get("monetization", ""),
+            "difficulty": analysis.get("difficulty", "Orta"),
+            "score": int(analysis.get("score", 70)),
+            "mvp_prompt": analysis.get("mvp_prompt", ""),
+        }
+
+        try:
+            supabase.table("opportunities").insert(record).execute()
+            saved_count += 1
+            print(f"  [KAYDEDİLDİ] {record['app_name']} -> Puan: {record['score']} | Platform: {record['platform']}")
+        except Exception as e:
+            failed_count += 1
+            print(f"  [SUPABASE HATASI] {record['app_name']}: {e}")
+
+        # Gemini ücretsiz katman rate-limit koruması
+        time.sleep(1.5)
+
+    print(f"\n=== Tamamlandı! Kaydedilen: {saved_count} | Hata: {failed_count} ===")
+
 
 if __name__ == "__main__":
     main()

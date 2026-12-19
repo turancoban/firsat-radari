@@ -1,381 +1,848 @@
 <!DOCTYPE html>
-<html lang="tr" class="dark">
+<html lang="tr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fırsat Radarı — Mobil Uygulama & Oyun Analiz Paneli</title>
+  <title>Fırsat Radarı v2 — Niş Uygulama & Oyun Keşif Platformu</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              950: '#060A18',
+              900: '#0A1026',
+              800: '#111A3A',
+              700: '#1B2752',
+            },
+            emeraldCustom: {
+              DEFAULT: '#0F5A3A',
+              light: '#167A4F',
+              glow: '#10B981',
+            },
+            gold: {
+              DEFAULT: '#C8983A',
+              light: '#E3B962',
+              dark: '#9A7225',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    body { background-color: #070b14; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .glass { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.14); }
+    body { background-color: #0A1026; color: #F1F5F9; font-family: 'Inter', sans-serif; }
+    .gold-gradient { background: linear-gradient(135deg, #C8983A 0%, #E3B962 100%); }
+    .card-bg { background: linear-gradient(180deg, #111A3A 0%, #0D152F 100%); border: 1px solid rgba(200, 152, 58, 0.18); }
+    .card-bg:hover { border-color: rgba(200, 152, 58, 0.5); box-shadow: 0 12px 30px -10px rgba(0,0,0,0.6); }
+    .blur-lock { filter: blur(6px); user-select: none; pointer-events: none; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #0A1026; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #1B2752; border-radius: 3px; }
   </style>
 </head>
-<body class="min-h-screen pb-16">
+<body class="min-h-screen flex flex-col custom-scroll">
 
-  <!-- Üst Menü -->
-  <header class="sticky top-0 z-30 glass border-b border-slate-800/80">
-    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-xl shadow-lg">📡</div>
+  <!-- ÜST BAR (NAVBAR) -->
+  <header class="sticky top-0 z-40 bg-navy-950/90 backdrop-blur-md border-b border-gold/20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Logo -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('radar')">
+        <div class="w-9 h-9 rounded-lg gold-gradient flex items-center justify-center text-navy-950 font-extrabold text-lg shadow-lg">FR</div>
         <div>
-          <h1 class="text-lg font-bold text-white tracking-tight">Fırsat Radarı</h1>
-          <p class="text-xs text-slate-400">Canlı Supabase + Gemini AI Analiz Akışı</p>
+          <span class="font-bold text-lg tracking-tight text-white">Fırsat <span class="text-gold">Radarı</span></span>
+          <span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emeraldCustom/40 text-emerald-300 border border-emerald-500/30">v2 CANLI</span>
         </div>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <span id="connStatus" class="px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Bağlanıyor...</span>
-        <button onclick="openModal('alertModal')" class="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition">🔔 Alarm Kur</button>
-        <button onclick="openModal('favModal')" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition">⭐ Favoriler (<span id="favCount">0</span>)</button>
+
+      <!-- Sekmeler -->
+      <nav class="hidden md:flex items-center gap-1 bg-navy-900 p-1 rounded-xl border border-navy-700">
+        <button onclick="switchView('radar')" id="nav-radar" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition">📡 Radar Akışı</button>
+        <button onclick="switchView('favorites')" id="nav-favorites" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          ⭐ Kayıtlılar <span id="fav-count" class="text-[11px] bg-navy-700 px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+        <button onclick="switchView('compare')" id="nav-compare" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          ⚖️ Karşılaştır <span id="cmp-count" class="text-[11px] bg-navy-700 px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+        <button onclick="switchView('alerts')" id="nav-alerts" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          🔔 Alarmlar
+        </button>
+      </nav>
+
+      <!-- Demo Modu Anahtarı -->
+      <div class="flex items-center gap-3">
+        <label class="flex items-center gap-2 cursor-pointer bg-navy-800 px-3 py-1.5 rounded-lg border border-gold/30" title="Ücretsiz ziyaretçi ve Pro abone görünümünü test et">
+          <span class="text-xs font-medium text-slate-300 hidden sm:inline">Demo:</span>
+          <span id="demo-label" class="text-xs font-bold text-slate-400">Ücretsiz</span>
+          <input type="checkbox" id="pro-toggle" class="sr-only peer" onchange="toggleProMode()" />
+          <div class="relative w-9 h-5 bg-navy-700 rounded-full peer peer-checked:bg-emeraldCustom-light after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+        </label>
+        <button onclick="openPaywall()" class="hidden sm:inline-flex gold-gradient text-navy-950 font-bold text-xs px-3.5 py-2 rounded-lg shadow hover:opacity-95 transition">Pro'ya Geç</button>
       </div>
+    </div>
+    <!-- Mobil Navigasyon -->
+    <div class="md:hidden flex justify-around border-t border-navy-800 py-2 bg-navy-950 text-xs">
+      <button onclick="switchView('radar')" class="text-slate-300 font-medium">📡 Radar</button>
+      <button onclick="switchView('favorites')" class="text-slate-300 font-medium">⭐ Kayıtlı</button>
+      <button onclick="switchView('compare')" class="text-slate-300 font-medium">⚖️ Kıyasla</button>
+      <button onclick="switchView('alerts')" class="text-slate-300 font-medium">🔔 Alarm</button>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 mt-6 space-y-6">
-    <!-- Özet Kartları -->
-    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="glass rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Toplam Fırsat</p>
-        <p id="statTotal" class="text-2xl font-bold text-white mt-1">-</p>
+  <!-- ANA İÇERİK -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ===================== GÖRÜNÜM 1: RADAR AKIŞI ===================== -->
+    <section id="view-radar">
+      <!-- Özet Şeridi -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 p-4 rounded-2xl bg-gradient-to-r from-navy-800 via-navy-800 to-emeraldCustom/30 border border-gold/20">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 flex-wrap">
+            Bu Haftanın Niş Fırsat Radarı
+            <span id="conn-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gold/15 text-gold border border-gold/30">Bağlanıyor...</span>
+          </h1>
+          <p class="text-sm text-slate-300 mt-1">Son 14 günde ABD pazarında ivmelenen, düşük rekabetli ve klonlanmaya açık <span id="total-count" class="text-gold font-semibold">0</span> canlı fırsat.</p>
+        </div>
+        <div class="flex gap-3 text-center">
+          <div class="bg-navy-950/70 px-4 py-2 rounded-xl border border-navy-700">
+            <div id="avg-growth" class="text-lg font-extrabold text-emerald-400">+%0</div>
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider">Ort. Yorum Artışı</div>
+          </div>
+          <div class="bg-navy-950/70 px-4 py-2 rounded-xl border border-navy-700">
+            <div id="avg-clones" class="text-lg font-extrabold text-gold">0.0</div>
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider">Ort. Klon Sayısı</div>
+          </div>
+        </div>
       </div>
-      <div class="glass rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Ortalama Skor</p>
-        <p id="statAvgScore" class="text-2xl font-bold text-emerald-400 mt-1">-</p>
+
+      <!-- Filtre ve Sıralama Barı -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
+        <input type="text" id="search-input" oninput="renderRadar()" placeholder="Uygulama veya niş ara..." class="lg:col-span-2 bg-navy-800 border border-navy-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-gold" />
+
+        <select id="filter-type" onchange="renderRadar()" class="bg-navy-800 border border-navy-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-gold">
+          <option value="all">Tüm Türler</option>
+          <option value="Uygulama">📱 Mobil Uygulama</option>
+          <option value="Oyun">🎮 Mobil Oyun</option>
+        </select>
+
+        <select id="filter-platform" onchange="renderRadar()" class="bg-navy-800 border border-navy-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-gold">
+          <option value="all">Tüm Platformlar</option>
+          <option value="iOS">iOS (App Store)</option>
+          <option value="Android">Android (Play Store)</option>
+        </select>
+
+        <select id="filter-difficulty" onchange="handleProFilter(this)" class="bg-navy-800 border border-navy-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-gold">
+          <option value="all">Tüm Zorluklar</option>
+          <option value="Kolay">Kolay (1 Hafta) 🔒</option>
+          <option value="Orta">Orta (1 Ay) 🔒</option>
+          <option value="Zor">Zor (Oyun Motoru)</option>
+        </select>
+
+        <select id="sort-by" onchange="renderRadar()" class="bg-navy-800 border border-gold/40 rounded-xl px-3 py-2.5 text-sm text-gold font-medium focus:outline-none focus:border-gold">
+          <option value="score">Sırala: Fırsat Skoru ↓</option>
+          <option value="growth">Sırala: Büyüme İvmesi ↓</option>
+          <option value="clones">Sırala: En Az Rakip ↑</option>
+          <option value="rating">Sırala: En Çok Şikayet ↑</option>
+        </select>
       </div>
-      <div class="glass rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Kolay MVP</p>
-        <p id="statEasy" class="text-2xl font-bold text-cyan-400 mt-1">-</p>
-      </div>
-      <div class="glass rounded-2xl p-4">
-        <p class="text-xs text-slate-400">Son Güncelleme</p>
-        <p id="statUpdated" class="text-sm font-semibold text-slate-200 mt-2">-</p>
+
+      <!-- Kart Izgarası -->
+      <div id="radar-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="col-span-full text-center py-12 text-slate-400">Canlı veriler Supabase'den yükleniyor...</div>
       </div>
     </section>
 
-    <!-- Filtreler -->
-    <section class="glass rounded-2xl p-4 flex flex-col md:flex-row gap-3">
-      <input id="searchInput" type="text" placeholder="Uygulama adı, kategori veya özet ara..."
-        class="flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
-      <select id="categoryFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
-        <option value="ALL">Tüm Kategoriler</option>
-      </select>
-      <select id="difficultyFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
-        <option value="ALL">Tüm Zorluklar</option>
-        <option value="Kolay">Kolay</option>
-        <option value="Orta">Orta</option>
-        <option value="Zor">Zor</option>
-      </select>
-      <button onclick="loadAllData()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">↻ Yenile</button>
-    </section>
-
-    <!-- Fırsat Kartları Listesi -->
-    <section id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      <div class="col-span-full text-center py-16 text-slate-400">Veriler Supabase'den yükleniyor...</div>
-    </section>
-
-    <!-- Bülten Aboneliği -->
-    <section class="glass rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-4">
-      <div>
-        <h3 class="text-base font-bold text-white">Haftalık Fırsat Bülteni</h3>
-        <p class="text-xs text-slate-400 mt-1">Skoru 85+ olan yeni mobil uygulama fırsatlarını e-posta olarak kaydedin.</p>
+    <!-- ===================== GÖRÜNÜM 2: KAYITLI FIRSATLAR (FAVORİLER) ===================== -->
+    <section id="view-favorites" class="hidden">
+      <div class="mb-6 flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h2 class="text-2xl font-bold text-white">⭐ Kayıtlı Fırsatlarım & İzleme Listesi</h2>
+          <p class="text-sm text-slate-400 mt-1">Beğendiğiniz fırsatlara durum etiketi atayın ve kişisel notlarınızı doğrudan Supabase veritabanında saklayın.</p>
+        </div>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-emeraldCustom/30 border border-emerald-500/40 text-emerald-300">🟢 Bulut Senkronizasyonu Aktif</span>
       </div>
-      <form onsubmit="subscribeEmail(event)" class="flex w-full md:w-auto gap-2">
-        <input id="subEmail" type="email" required placeholder="ornek@mail.com"
-          class="flex-1 md:w-64 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
-        <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold">Abone Ol</button>
-      </form>
+      <div id="favorites-container" class="space-y-4"></div>
     </section>
+
+    <!-- ===================== GÖRÜNÜM 3: YAN YANA KARŞILAŞTIRMA ===================== -->
+    <section id="view-compare" class="hidden">
+      <div class="mb-6">
+        <h2 class="text-2xl font-bold text-white">⚖️ Yan Yana Fırsat Karşılaştırma</h2>
+        <p class="text-sm text-slate-400 mt-1">Radar ekranından en fazla 3 fırsat seçerek metrikleri ve şikayet özetlerini tek tabloda kıyaslayın.</p>
+      </div>
+      <div id="compare-container" class="overflow-x-auto custom-scroll"></div>
+    </section>
+
+    <!-- ===================== GÖRÜNÜM 4: ALARM MERKEZİ ===================== -->
+    <section id="view-alerts" class="hidden">
+      <div class="max-w-3xl mx-auto">
+        <div class="p-6 rounded-2xl card-bg mb-6">
+          <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <h2 class="text-2xl font-bold text-white">🔔 Özel Alarm & Bildirim Merkezi</h2>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emeraldCustom/30 text-emerald-300 border border-emerald-500/30">DB Kaydı: Aktif</span>
+          </div>
+          <p class="text-sm text-slate-300 mb-6">Kriterlerinize uyan yeni bir niş uygulama yakalandığında anında bildirim almak için kural tanımlayın. Kurallar Supabase <code>alerts</code> tablosuna kaydedilir.</p>
+
+          <form onsubmit="addAlert(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Kategori / Tür</label>
+              <select id="alert-cat" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-sm text-white">
+                <option value="Tümü">Tüm Uygulama ve Oyunlar</option>
+                <option value="Sağlık">Sağlık & Wellness</option>
+                <option value="Verimlilik">Verimlilik & AI</option>
+                <option value="Oyun">Mobil Oyunlar</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Maks. Klon Zorluğu</label>
+              <select id="alert-diff" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-sm text-white">
+                <option value="Kolay">Sadece Kolay (1 Hafta)</option>
+                <option value="Orta">Orta ve Kolay</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Min. 14 Gün Yorum Artışı (%)</label>
+              <input type="number" id="alert-growth" value="200" min="50" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Bildirim Kanalı</label>
+              <select id="alert-channel" class="w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-sm text-white">
+                <option value="Telegram">Telegram Bot (Yakında)</option>
+                <option value="E-posta">E-posta Bülteni (Yakında)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <button type="submit" class="w-full gold-gradient text-navy-950 font-bold py-2.5 rounded-xl text-sm hover:opacity-95 transition">+ Alarm Kuralını Kaydet</button>
+            </div>
+          </form>
+        </div>
+
+        <h3 class="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">Tanımlı Kurallarınız</h3>
+        <div id="alerts-list" class="space-y-3"></div>
+      </div>
+    </section>
+
   </main>
 
-  <!-- Detay Modal -->
-  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="glass rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 relative">
-      <button onclick="closeModal('detailModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
-      <div id="detailContent"></div>
-    </div>
-  </div>
-
-  <!-- Favoriler Modal -->
-  <div id="favModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="glass rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 relative">
-      <button onclick="closeModal('favModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
-      <h2 class="text-lg font-bold text-white">⭐ Kaydedilen Favoriler</h2>
-      <div id="favList" class="space-y-3 text-sm text-slate-300"></div>
-    </div>
-  </div>
-
-  <!-- Alarm Modal -->
-  <div id="alertModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="glass rounded-2xl max-w-md w-full p-6 space-y-4 relative">
-      <button onclick="closeModal('alertModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
-      <h2 class="text-lg font-bold text-white">🔔 Yeni Alarm Kuralı</h2>
-      <form onsubmit="saveAlert(event)" class="space-y-3">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Kategori</label>
-          <input id="alertCat" type="text" value="Tümü" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Maksimum Zorluk</label>
-          <select id="alertDiff" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
-            <option value="Kolay">Kolay</option>
-            <option value="Orta">Orta</option>
-            <option value="Zor">Zor</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Minimum Büyüme (%)</label>
-          <input id="alertGrowth" type="number" value="200" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-        </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Alarmı Veritabanına Kaydet</button>
+  <!-- BÜLTEN ALT ŞERİDİ -->
+  <footer class="mt-12 border-t border-gold/20 bg-navy-950 py-8 px-4">
+    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>
+        <h4 class="font-bold text-white">Her Pazartesi En İyi 3 Niş Fırsat E-postanda</h4>
+        <p class="text-xs text-slate-400 mt-0.5">Spam yok. Sadece düşük rekabetli, gelir kanıtlı özetler.</p>
+      </div>
+      <form onsubmit="subscribeNewsletter(event)" class="flex w-full sm:w-auto gap-2">
+        <input type="email" id="sub-email" required placeholder="ornek@email.com" class="flex-1 sm:w-64 bg-navy-800 border border-navy-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-gold" />
+        <button type="submit" class="gold-gradient text-navy-950 font-bold text-sm px-4 py-2 rounded-xl whitespace-nowrap">Katıl</button>
       </form>
-      <div id="alertList" class="pt-3 border-t border-slate-800 space-y-2 text-xs text-slate-300"></div>
+    </div>
+  </footer>
+
+  <!-- ===================== DETAY & ANALİZ MODALI ===================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-navy-900 border border-gold/40 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <!-- Modal Üst -->
+      <div class="p-5 border-b border-navy-700 flex items-start justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div id="m-icon" class="w-14 h-14 rounded-2xl bg-navy-800 border border-gold/30 flex items-center justify-center text-3xl"></div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="m-title" class="text-xl font-bold text-white"></h2>
+              <span id="m-platform" class="text-[11px] px-2 py-0.5 rounded bg-navy-800 text-slate-300 border border-navy-700"></span>
+              <span id="m-score" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full gold-gradient text-navy-950"></span>
+            </div>
+            <p id="m-sub" class="text-xs text-slate-400 mt-1"></p>
+          </div>
+        </div>
+        <button onclick="closeModal('detail-modal')" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <!-- Modal Sekmeleri -->
+      <div class="flex border-b border-navy-700 bg-navy-950/60 px-5 gap-4 overflow-x-auto text-sm">
+        <button onclick="switchModalTab('ai')" id="mtab-ai" class="py-3 font-medium border-b-2 transition whitespace-nowrap">🤖 AI Fırsat & Şikayet Analizi</button>
+        <button onclick="switchModalTab('prompt')" id="mtab-prompt" class="py-3 font-medium border-b-2 transition whitespace-nowrap">⚡ MVP Prompt Üreticisi</button>
+        <button onclick="switchModalTab('roi')" id="mtab-roi" class="py-3 font-medium border-b-2 transition whitespace-nowrap">💰 Mini Gelir Hesaplayıcı</button>
+      </div>
+
+      <!-- Modal Gövdesi -->
+      <div class="p-6 overflow-y-auto custom-scroll flex-1">
+        <!-- Sekme 1: AI Analiz -->
+        <div id="mcontent-ai" class="space-y-5">
+          <div class="p-4 rounded-xl bg-navy-800/70 border border-emerald-500/30">
+            <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-1">Neden Şimdi Fırsat?</h4>
+            <p id="m-why" class="text-sm text-slate-200 leading-relaxed"></p>
+          </div>
+          <div>
+            <h4 class="text-xs font-bold text-gold uppercase tracking-wider mb-2">Kullanıcı Şikayetleri (Review Mining)</h4>
+            <div id="m-complaints" class="space-y-2.5"></div>
+          </div>
+          <div class="p-4 rounded-xl bg-navy-950 border border-gold/25">
+            <h4 class="text-xs font-bold text-gold uppercase tracking-wider mb-2">🚀 Daha İyisini Yapmak İçin MVP Yol Haritası</h4>
+            <ul id="m-roadmap" class="text-sm text-slate-300 space-y-1.5 list-disc list-inside"></ul>
+          </div>
+          <div id="m-store-link"></div>
+        </div>
+
+        <!-- Sekme 2: MVP Prompt Üreticisi -->
+        <div id="mcontent-prompt" class="hidden space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs text-slate-400">Bu prompt'u kopyalayıp <strong>Lovable, Cursor, Bolt veya Gemini</strong>'ye yapıştırarak şikayetleri çözülmüş ilk prototipi üretebilirsiniz.</p>
+            <button onclick="copyPrompt()" id="copy-btn" class="bg-emeraldCustom hover:bg-emeraldCustom-light text-white text-xs font-bold px-3.5 py-2 rounded-lg transition">Kopyala</button>
+          </div>
+          <pre id="m-prompt-text" class="bg-navy-950 border border-navy-700 rounded-xl p-4 text-xs text-emerald-200 whitespace-pre-wrap font-mono leading-relaxed"></pre>
+        </div>
+
+        <!-- Sekme 3: Mini ROI Hesaplayıcı -->
+        <div id="mcontent-roi" class="hidden space-y-5">
+          <p class="text-xs text-slate-400">Bu nişte çıkacağınız uygulamanın tahmini aylık gelir simülasyonu (Brüt — mağaza komisyonu hariç):</p>
+          <div class="space-y-4 bg-navy-950 p-5 rounded-xl border border-navy-700">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Aylık Organik İndirme</span>
+                <span id="roi-dl-val" class="text-gold font-bold">2.500</span>
+              </div>
+              <input type="range" id="roi-dl" min="500" max="20000" step="500" value="2500" oninput="calcROI()" class="w-full accent-gold" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Ücretli Abone Dönüşüm Oranı (%)</span>
+                <span id="roi-conv-val" class="text-gold font-bold">%3.5</span>
+              </div>
+              <input type="range" id="roi-conv" min="0.5" max="10" step="0.5" value="3.5" oninput="calcROI()" class="w-full accent-gold" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Aylık Abonelik Fiyatı ($)</span>
+                <span id="roi-price-val" class="text-gold font-bold">$6.99</span>
+              </div>
+              <input type="range" id="roi-price" min="1.99" max="29.99" step="1" value="6.99" oninput="calcROI()" class="w-full accent-gold" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4 text-center">
+            <div class="p-4 rounded-xl bg-navy-800 border border-navy-700">
+              <div id="roi-subs" class="text-2xl font-extrabold text-white">88</div>
+              <div class="text-xs text-slate-400">Tahmini Ücretli Abone</div>
+            </div>
+            <div class="p-4 rounded-xl bg-emeraldCustom/30 border border-emerald-500/40">
+              <div id="roi-rev" class="text-2xl font-extrabold text-emerald-300">$615</div>
+              <div class="text-xs text-emerald-100/80">Tahmini Aylık Gelir (MRR)</div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
+
+  <!-- ===================== PAYWALL MODALI ===================== -->
+  <div id="paywall-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-navy-900 border border-gold rounded-2xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div class="w-12 h-12 mx-auto rounded-xl gold-gradient flex items-center justify-center text-navy-950 font-extrabold text-xl mb-4">★</div>
+      <h3 class="text-xl font-bold text-white">Tüm Niş Fırsatların Kilidini Aç</h3>
+      <p class="text-sm text-slate-300 mt-2">Ücretsiz planda haftalık sadece ilk 3 fırsat açıktır. Pro ile <strong>bakir niş filtrelerine</strong>, <strong>AI şikayet raporlarına</strong> ve <strong>MVP Prompt Üreticisi</strong>ne sınırsız erişin.</p>
+      <div class="my-5 p-4 rounded-xl bg-navy-950 border border-gold/30 flex items-center justify-between">
+        <div class="text-left">
+          <div class="text-sm font-bold text-white">Pro Geliştirici Planı</div>
+          <div class="text-xs text-slate-400">İstediğin zaman iptal et</div>
+        </div>
+        <div class="text-right">
+          <div class="text-2xl font-extrabold text-gold">$29<span class="text-xs font-normal text-slate-400">/ay</span></div>
+        </div>
+      </div>
+      <button onclick="activateDemoPro()" class="w-full gold-gradient text-navy-950 font-bold py-2.5 rounded-xl text-sm mb-2 hover:opacity-95 transition">Demo Modunda Pro'yu Aç</button>
+      <button onclick="closeModal('paywall-modal')" class="text-xs text-slate-400 hover:text-white mt-2">Şimdilik Ücretsiz Devam Et</button>
+    </div>
+  </div>
+
+  <!-- TOAST BİLDİRİM -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-emeraldCustom border border-emerald-400/50 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-xl"></div>
 
   <script>
     // =========================================================================
-    // SUPABASE BAĞLANTI AYARLARI
-    // Sadece aşağıya Supabase Publishable Key (sb_publis...) değerinizi yapıştırın
+    // SUPABASE CANLI BAĞLANTI AYARLARI
+    // Sadece aşağıdaki anahtarı kendi Publishable Key (sb_publis...) ile değiştirin
     // =========================================================================
     const SUPABASE_URL = "https://zuldhwmyujvxbwixmuym.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UDggflNMx_xgXSOleBr-QA_eG27qvCM";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
-    let allOpportunities = [];
-    let favoritesMap = new Map();
+    // STATE
+    let opportunities = [];
+    let isPro = false;
+    let favorites = {}; // { opportunity_id: { id, status, note } }
+    let compareIds = JSON.parse(localStorage.getItem('fr_cmp') || '[]');
+    let alerts = [];
+    let activeOpp = null;
 
-    function makeSparkline(values) {
-      const arr = Array.isArray(values) && values.length ? values : [10, 25, 40, 55, 70, 85];
-      const max = Math.max(...arr, 1);
-      const pts = arr.map((v, i) => {
-        const x = (i / (arr.length - 1 || 1)) * 100;
-        const y = 30 - (v / max) * 26;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
-      return `<svg viewBox="0 0 100 32" class="w-24 h-8 overflow-visible">
-        <polyline fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
-      </svg>`;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+
+    function updateBadges() {
+      document.getElementById('fav-count').textContent = Object.keys(favorites).length;
+      document.getElementById('cmp-count').textContent = compareIds.length;
     }
 
     async function loadAllData() {
-      const statusEl = document.getElementById("connStatus");
+      const badge = document.getElementById('conn-badge');
       try {
-        const { data: opps, error: oppErr } = await sb
-          .from("opportunities")
-          .select("*")
-          .order("score", { ascending: false });
+        const { data: opps, error } = await sb
+          .from('opportunities')
+          .select('*')
+          .order('score', { ascending: false });
+        if (error) throw error;
+        opportunities = opps || [];
 
-        if (oppErr) throw oppErr;
-        allOpportunities = opps || [];
+        const { data: favRows } = await sb.from('favorites').select('*');
+        favorites = {};
+        (favRows || []).forEach(f => {
+          favorites[f.opportunity_id] = { id: f.id, status: f.status || 'İncelenecek', note: f.note || '' };
+        });
 
-        const { data: favs } = await sb.from("favorites").select("*");
-        favoritesMap = new Map((favs || []).map(f => [f.opportunity_id, f]));
+        const { data: alertRows } = await sb.from('alerts').select('*').order('created_at', { ascending: false });
+        alerts = alertRows || [];
 
-        const { data: alerts } = await sb.from("alerts").select("*").order("created_at", { ascending: false });
-        renderAlerts(alerts || []);
+        badge.textContent = '🟢 Canlı Veri Aktif';
+        badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emeraldCustom/40 text-emerald-300 border border-emerald-500/30';
 
-        statusEl.textContent = "🟢 Canlı Bağlantı";
-        statusEl.className = "px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-
-        populateCategories();
-        updateStats();
-        renderCards();
-        renderFavs();
+        updateHeroStats();
+        updateBadges();
+        renderRadar();
+        renderAlerts();
       } catch (err) {
-        console.error(err);
-        statusEl.textContent = "🔴 Bağlantı Hatası";
-        statusEl.className = "px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
-        document.getElementById("cardsGrid").innerHTML = `
-          <div class="col-span-full glass rounded-2xl p-6 text-center text-rose-300 text-sm">
+        badge.textContent = '🔴 Bağlantı Hatası';
+        badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30';
+        document.getElementById('radar-grid').innerHTML = `
+          <div class="col-span-full p-6 rounded-2xl card-bg text-center text-rose-300 text-sm">
             Veri çekilemedi: <strong>${err.message || err}</strong><br/>
-            <span class="text-slate-400 text-xs block mt-2">index.html içindeki SUPABASE_PUBLISHABLE_KEY alanını doğru doldurduğunuzdan emin olun.</span>
+            <span class="text-slate-400 text-xs block mt-2">SUPABASE_PUBLISHABLE_KEY alanını kontrol edin.</span>
           </div>`;
       }
     }
 
-    function populateCategories() {
-      const select = document.getElementById("categoryFilter");
-      const current = select.value;
-      const cats = [...new Set(allOpportunities.map(o => o.category).filter(Boolean))].sort();
-      select.innerHTML = `<option value="ALL">Tüm Kategoriler</option>` + cats.map(c => `<option value="${c}">${c}</option>`).join("");
-      if (cats.includes(current)) select.value = current;
-    }
-
-    function updateStats() {
-      document.getElementById("statTotal").textContent = allOpportunities.length;
-      document.getElementById("favCount").textContent = favoritesMap.size;
-      const avg = allOpportunities.length
-        ? Math.round(allOpportunities.reduce((s, o) => s + (o.score || 0), 0) / allOpportunities.length)
+    function updateHeroStats() {
+      document.getElementById('total-count').textContent = opportunities.length;
+      const avgG = opportunities.length
+        ? Math.round(opportunities.reduce((s, o) => s + (o.growth || 0), 0) / opportunities.length)
         : 0;
-      document.getElementById("statAvgScore").textContent = avg;
-      document.getElementById("statEasy").textContent = allOpportunities.filter(o => o.difficulty === "Kolay").length;
-      if (allOpportunities[0]?.updated_at) {
-        const d = new Date(allOpportunities[0].updated_at);
-        document.getElementById("statUpdated").textContent = d.toLocaleDateString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-      }
+      const avgC = opportunities.length
+        ? (opportunities.reduce((s, o) => s + (o.clones || 1), 0) / opportunities.length).toFixed(1)
+        : '0.0';
+      document.getElementById('avg-growth').textContent = `+%${avgG}`;
+      document.getElementById('avg-clones').textContent = avgC;
     }
 
-    function renderCards() {
-      const q = document.getElementById("searchInput").value.toLowerCase();
-      const cat = document.getElementById("categoryFilter").value;
-      const diff = document.getElementById("difficultyFilter").value;
+    function toggleProMode() {
+      isPro = document.getElementById('pro-toggle').checked;
+      const lbl = document.getElementById('demo-label');
+      lbl.textContent = isPro ? 'PRO AKTİF' : 'Ücretsiz';
+      lbl.className = isPro ? 'text-xs font-bold text-emerald-400' : 'text-xs font-bold text-slate-400';
+      renderRadar();
+      showToast(isPro ? 'Demo Modu: Pro görünüm açıldı.' : 'Demo Modu: Ücretsiz ziyaretçi görünümü.');
+    }
 
-      const filtered = allOpportunities.filter(o => {
-        const matchQ = !q || (o.name + " " + o.category + " " + o.summary).toLowerCase().includes(q);
-        const matchCat = cat === "ALL" || o.category === cat;
-        const matchDiff = diff === "ALL" || o.difficulty === diff;
-        return matchQ && matchCat && matchDiff;
+    function activateDemoPro() {
+      document.getElementById('pro-toggle').checked = true;
+      toggleProMode();
+      closeModal('paywall-modal');
+    }
+
+    function handleProFilter(el) {
+      if (!isPro && (el.value === 'Kolay' || el.value === 'Orta')) {
+        el.value = 'all';
+        openPaywall();
+        return;
+      }
+      renderRadar();
+    }
+
+    function openPaywall() {
+      document.getElementById('paywall-modal').classList.remove('hidden');
+      document.getElementById('paywall-modal').classList.add('flex');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      document.getElementById(id).classList.remove('flex');
+    }
+
+    function makeSparkline(data) {
+      const arr = Array.isArray(data) && data.length > 1 ? data : [12, 18, 28, 42, 65, 88];
+      const max = Math.max(...arr), min = Math.min(...arr);
+      const pts = arr.map((v, i) => {
+        const x = (i / (arr.length - 1)) * 90;
+        const y = 26 - ((v - min) / (max - min || 1)) * 22;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `<svg width="92" height="28" class="overflow-visible"><polyline fill="none" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" /></svg>`;
+    }
+
+    function renderRadar() {
+      const search = document.getElementById('search-input').value.toLowerCase();
+      const type = document.getElementById('filter-type').value;
+      const plat = document.getElementById('filter-platform').value;
+      const diff = document.getElementById('filter-difficulty').value;
+      const sort = document.getElementById('sort-by').value;
+
+      let list = opportunities.filter(o => {
+        if (type !== 'all' && o.type !== type) return false;
+        if (plat !== 'all' && o.platform !== plat) return false;
+        if (diff !== 'all' && o.difficulty !== diff) return false;
+        const hay = `${o.name || ''} ${o.summary || ''} ${o.category || ''}`.toLowerCase();
+        if (search && !hay.includes(search)) return false;
+        return true;
       });
 
-      const grid = document.getElementById("cardsGrid");
-      if (!filtered.length) {
-        grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400">Filtreye uygun fırsat bulunamadı.</div>`;
+      list.sort((a, b) => {
+        if (sort === 'score') return (b.score || 0) - (a.score || 0);
+        if (sort === 'growth') return (b.growth || 0) - (a.growth || 0);
+        if (sort === 'clones') return (a.clones || 99) - (b.clones || 99);
+        if (sort === 'rating') return (a.rating || 5) - (b.rating || 5);
+        return 0;
+      });
+
+      const grid = document.getElementById('radar-grid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400">Eşleşen fırsat bulunamadı.</div>`;
         return;
       }
 
-      grid.innerHTML = filtered.map(o => {
-        const isFav = favoritesMap.has(o.id);
-        const diffColor = o.difficulty === "Kolay" ? "text-emerald-300 bg-emerald-500/15" : o.difficulty === "Orta" ? "text-amber-300 bg-amber-500/15" : "text-rose-300 bg-rose-500/15";
+      grid.innerHTML = list.map((o, idx) => {
+        const locked = !isPro && idx >= 3;
+        const isFav = !!favorites[o.id];
+        const isCmp = compareIds.includes(o.id);
         return `
-        <article class="glass rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-emerald-500/40 transition">
+        <article class="relative rounded-2xl card-bg p-5 flex flex-col justify-between transition duration-200">
           <div>
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center text-2xl">${o.icon || "📱"}</div>
+            <!-- Üst Satır -->
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <div class="flex items-center gap-3 ${locked ? 'blur-lock' : ''}">
+                <div class="w-12 h-12 rounded-xl bg-navy-800 border border-gold/25 flex items-center justify-center text-2xl">${o.icon || '📱'}</div>
                 <div>
-                  <h3 class="font-bold text-white leading-tight">${o.name}</h3>
-                  <p class="text-xs text-slate-400 mt-0.5">${o.platform} • ${o.category}</p>
+                  <h3 class="font-bold text-white text-base leading-tight">${o.name}</h3>
+                  <div class="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400">
+                    <span>${o.category || 'Genel'}</span> • <span>${o.platform || 'iOS'}</span>
+                  </div>
                 </div>
               </div>
-              <div class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-sm">${o.score}</div>
-            </div>
-            <p class="text-sm text-slate-300 mt-3 line-clamp-2">${o.summary || ""}</p>
-          </div>
-          <div class="space-y-3">
-            <div class="flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded-md ${diffColor}">${o.difficulty}</span>
-                <span class="text-slate-400">📈 +${o.growth}%</span>
-                <span class="text-slate-400">⭐ ${o.rating}</span>
+              <div class="text-right shrink-0">
+                <div class="inline-flex items-center justify-center px-2.5 py-1 rounded-full gold-gradient text-navy-950 font-extrabold text-xs">${o.score || 0}</div>
+                <div class="text-[9px] text-slate-400 mt-0.5 uppercase">Skor</div>
               </div>
+            </div>
+
+            <!-- Özet -->
+            <p class="text-sm text-slate-300 leading-snug mb-4 ${locked ? 'blur-lock' : ''}">${o.summary || ''}</p>
+
+            <!-- Metrikler -->
+            <div class="grid grid-cols-3 gap-2 text-center bg-navy-950/70 rounded-xl p-2.5 border border-navy-800 mb-4">
+              <div>
+                <div class="text-xs font-bold text-emerald-400">+%${o.growth || 0}</div>
+                <div class="text-[10px] text-slate-400">14G Artış</div>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-white">${o.rating || '4.0'} ★</div>
+                <div class="text-[10px] text-slate-400">Puan</div>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-gold">${o.clones ?? 1} Klon</div>
+                <div class="text-[10px] text-slate-400">Rekabet</div>
+              </div>
+            </div>
+
+            <!-- Sparkline & Etiket -->
+            <div class="flex items-center justify-between mb-4">
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-navy-800 border border-navy-700 text-slate-200">Zorluk: ${o.difficulty || 'Orta'}</span>
               ${makeSparkline(o.spark)}
             </div>
-            <div class="flex gap-2">
-              <button onclick="openDetail(${o.id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">Detay & AI Analiz</button>
-              <button onclick="toggleFavorite(${o.id})" class="px-3 py-2 rounded-xl border ${isFav ? "bg-amber-500/20 border-amber-500/40 text-amber-300" : "bg-slate-900 border-slate-700 text-slate-400"} text-xs transition">${isFav ? "★" : "☆"}</button>
-            </div>
+          </div>
+
+          <!-- Alt Butonlar -->
+          <div class="flex items-center gap-2 pt-3 border-t border-navy-800">
+            ${locked ? `
+              <button onclick="openPaywall()" class="w-full gold-gradient text-navy-950 font-bold text-xs py-2 rounded-xl hover:opacity-95 transition">🔒 Pro ile Kilidi Aç</button>
+            ` : `
+              <button onclick="openDetail(${o.id})" class="flex-1 bg-emeraldCustom hover:bg-emeraldCustom-light text-white font-semibold text-xs py-2 rounded-xl transition">Analiz & Prompt</button>
+              <button onclick="toggleFav(${o.id})" title="Kaydet" class="px-3 py-2 rounded-xl border text-xs transition ${isFav ? 'bg-gold/20 border-gold text-gold' : 'bg-navy-800 border-navy-700 text-slate-300 hover:border-gold'}">${isFav ? '★' : '☆'}</button>
+              <button onclick="toggleCompare(${o.id})" title="Karşılaştır" class="px-3 py-2 rounded-xl border text-xs transition ${isCmp ? 'bg-emeraldCustom/40 border-emerald-400 text-emerald-300' : 'bg-navy-800 border-navy-700 text-slate-300 hover:border-emerald-400'}">⚖️</button>
+            `}
           </div>
         </article>`;
-      }).join("");
+      }).join('');
     }
 
     function openDetail(id) {
-      const o = allOpportunities.find(x => x.id === id);
-      if (!o) return;
-      const complaints = Array.isArray(o.complaints) ? o.complaints : [];
-      const roadmap = Array.isArray(o.roadmap) ? o.roadmap : [];
-      document.getElementById("detailContent").innerHTML = `
-        <div class="flex items-center gap-3">
-          <span class="text-3xl">${o.icon || "📱"}</span>
+      activeOpp = opportunities.find(o => o.id === id);
+      if (!activeOpp) return;
+      const complaints = Array.isArray(activeOpp.complaints) ? activeOpp.complaints : [];
+      const roadmap = Array.isArray(activeOpp.roadmap) ? activeOpp.roadmap : [];
+
+      document.getElementById('m-icon').textContent = activeOpp.icon || '📱';
+      document.getElementById('m-title').textContent = activeOpp.name;
+      document.getElementById('m-platform').textContent = `${activeOpp.platform || 'iOS'} • ${activeOpp.category || 'Genel'}`;
+      document.getElementById('m-score').textContent = `${activeOpp.score || 0} / 100`;
+      document.getElementById('m-sub').textContent = `14G Artış: +%${activeOpp.growth || 0} • Rakip: ${activeOpp.clones ?? 1} Klon • Zorluk: ${activeOpp.difficulty || 'Orta'}`;
+      document.getElementById('m-why').textContent = activeOpp.why_opportunity || activeOpp.summary || '-';
+
+      document.getElementById('m-complaints').innerHTML = complaints.length
+        ? complaints.map(c => `
           <div>
-            <h2 class="text-xl font-bold text-white">${o.name}</h2>
-            <p class="text-xs text-slate-400">${o.platform} • ${o.category} • Gelir: ${o.revenue || "Abonelik"} • Skor: <strong class="text-emerald-400">${o.score}</strong></p>
-          </div>
-        </div>
-        <div class="bg-slate-900/70 rounded-xl p-4 border border-slate-800">
-          <h4 class="text-xs font-bold text-emerald-400 uppercase mb-1">Neden Şimdi Fırsat?</h4>
-          <p class="text-sm text-slate-200 leading-relaxed">${o.why_opportunity || o.summary || "-"}</p>
-        </div>
-        <div>
-          <h4 class="text-xs font-bold text-amber-400 uppercase mb-2">Kullanıcı Şikayetleri (Review Mining)</h4>
-          <div class="space-y-2">
-            ${complaints.map(c => `
-              <div>
-                <div class="flex justify-between text-xs text-slate-300 mb-1"><span>${c.label}</span><span class="font-bold">%${c.pct}</span></div>
-                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-amber-400" style="width:${c.pct}%"></div></div>
-              </div>`).join("") || `<p class="text-xs text-slate-500">Şikayet verisi yok.</p>`}
-          </div>
-        </div>
-        <div>
-          <h4 class="text-xs font-bold text-cyan-400 uppercase mb-2">MVP Yol Haritası</h4>
-          <ul class="list-disc list-inside space-y-1 text-sm text-slate-300">
-            ${roadmap.map(r => `<li>${r}</li>`).join("") || `<li>Yol haritası verisi yok.</li>`}
-          </ul>
-        </div>
-        ${o.store_url ? `<a href="${o.store_url}" target="_blank" class="inline-block px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Mağazada Görüntüle ↗</a>` : ""}
-      `;
-      openModal("detailModal");
+            <div class="flex justify-between text-xs mb-1"><span class="text-slate-200">${c.label}</span><span class="text-gold font-bold">%${c.pct}</span></div>
+            <div class="w-full h-2 bg-navy-950 rounded-full overflow-hidden"><div class="h-full gold-gradient" style="width:${c.pct}%"></div></div>
+          </div>`).join('')
+        : `<p class="text-xs text-slate-400">Şikayet verisi henüz eklenmemiş.</p>`;
+
+      document.getElementById('m-roadmap').innerHTML = roadmap.length
+        ? roadmap.map(r => `<li>${r}</li>`).join('')
+        : `<li>Yol haritası verisi henüz eklenmemiş.</li>`;
+
+      document.getElementById('m-store-link').innerHTML = activeOpp.store_url
+        ? `<a href="${activeOpp.store_url}" target="_blank" class="inline-block px-4 py-2 rounded-xl bg-navy-800 border border-gold/40 text-gold text-xs font-bold hover:bg-navy-700 transition">Mağazada Görüntüle ↗</a>`
+        : '';
+
+      document.getElementById('m-prompt-text').textContent =
+`Rol: Kıdemli Mobil Ürün Tasarımcısı ve Full-Stack Geliştirici.
+Görev: "${activeOpp.name}" (${activeOpp.category} / ${activeOpp.platform}) konseptinin daha iyi, hızlı ve kullanıcı dostu bir MVP prototipini oluştur.
+
+Temel Değer Önerisi:
+${activeOpp.summary || ''}
+
+Rakipteki Kullanıcı Şikayetlerini Şu Şekilde Çöz:
+${complaints.map(c => `- ${c.label}`).join('\n') || '- Daha sade ve hızlı bir deneyim sun.'}
+
+İlk Sürüm (MVP) Gereksinimleri:
+${roadmap.map((r, i) => `${i + 1}. ${r}`).join('\n') || '1. Temel akışı tek ekranda çalıştır.'}
+
+Tasarım: Modern, koyu tema veya yüksek kontrastlı sade arayüz, tek elde kullanılabilir mobil navigasyon.`.trim();
+
+      switchModalTab('ai');
+      calcROI();
+      document.getElementById('detail-modal').classList.remove('hidden');
+      document.getElementById('detail-modal').classList.add('flex');
     }
 
-    async function toggleFavorite(oppId) {
-      if (favoritesMap.has(oppId)) {
-        await sb.from("favorites").delete().eq("opportunity_id", oppId);
-        favoritesMap.delete(oppId);
+    function switchModalTab(tab) {
+      ['ai', 'prompt', 'roi'].forEach(t => {
+        document.getElementById(`mcontent-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`mtab-${t}`);
+        if (t === tab) {
+          btn.classList.add('border-gold', 'text-gold');
+          btn.classList.remove('border-transparent', 'text-slate-400');
+        } else {
+          btn.classList.remove('border-gold', 'text-gold');
+          btn.classList.add('border-transparent', 'text-slate-400');
+        }
+      });
+    }
+
+    function copyPrompt() {
+      const txt = document.getElementById('m-prompt-text').textContent;
+      navigator.clipboard.writeText(txt).then(() => showToast('MVP Prompt panoya kopyalandı!'));
+    }
+
+    function calcROI() {
+      const dl = Number(document.getElementById('roi-dl').value);
+      const conv = Number(document.getElementById('roi-conv').value);
+      const price = Number(document.getElementById('roi-price').value);
+      document.getElementById('roi-dl-val').textContent = dl.toLocaleString('tr-TR');
+      document.getElementById('roi-conv-val').textContent = `%${conv}`;
+      document.getElementById('roi-price-val').textContent = `$${price.toFixed(2)}`;
+      const subs = Math.round(dl * (conv / 100));
+      const rev = Math.round(subs * price);
+      document.getElementById('roi-subs').textContent = subs.toLocaleString('tr-TR');
+      document.getElementById('roi-rev').textContent = `$${rev.toLocaleString('tr-TR')}`;
+    }
+
+    async function toggleFav(id) {
+      if (favorites[id]) {
+        const { error } = await sb.from('favorites').delete().eq('opportunity_id', id);
+        if (error) { showToast('Hata: ' + error.message); return; }
+        delete favorites[id];
+        showToast('Kayıtlılardan çıkarıldı.');
       } else {
-        const { data } = await sb.from("favorites").insert({ opportunity_id: oppId, status: "İncelenecek" }).select().single();
-        if (data) favoritesMap.set(oppId, data);
+        const { data, error } = await sb.from('favorites')
+          .insert({ opportunity_id: id, status: 'İncelenecek', note: '' })
+          .select()
+          .single();
+        if (error) { showToast('Hata: ' + error.message); return; }
+        favorites[id] = { id: data.id, status: data.status || 'İncelenecek', note: data.note || '' };
+        showToast('Kayıtlı fırsatlara eklendi (Supabase).');
       }
-      updateStats();
-      renderCards();
-      renderFavs();
+      updateBadges();
+      renderRadar();
+      if (!document.getElementById('view-favorites').classList.contains('hidden')) renderFavorites();
     }
 
-    function renderFavs() {
-      const list = document.getElementById("favList");
-      if (!favoritesMap.size) {
-        list.innerHTML = `<p class="text-slate-500 text-xs">Henüz favori eklemediniz.</p>`;
+    let noteTimer = null;
+    async function updateFavMeta(id, key, val) {
+      if (!favorites[id]) return;
+      favorites[id][key] = val;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(async () => {
+        const payload = {};
+        payload[key] = val;
+        await sb.from('favorites').update(payload).eq('opportunity_id', id);
+      }, 400);
+    }
+
+    function renderFavorites() {
+      const ids = Object.keys(favorites).map(Number);
+      const c = document.getElementById('favorites-container');
+      if (!ids.length) {
+        c.innerHTML = `<div class="p-10 text-center rounded-2xl card-bg text-slate-400">Henüz kayıtlı fırsatınız yok. Radar ekranındaki <strong>☆</strong> ikonuna basarak ekleyebilirsiniz.</div>`;
         return;
       }
-      list.innerHTML = [...favoritesMap.values()].map(f => {
-        const o = allOpportunities.find(x => x.id === f.opportunity_id);
-        if (!o) return "";
-        return `<div class="bg-slate-900/70 rounded-xl p-3 flex items-center justify-between border border-slate-800">
-          <div>
-            <p class="font-bold text-white text-sm">${o.icon || "📱"} ${o.name}</p>
-            <p class="text-xs text-slate-400">Durum: ${f.status} • Skor: ${o.score}</p>
+      c.innerHTML = ids.map(id => {
+        const o = opportunities.find(x => x.id === id);
+        if (!o) return '';
+        const meta = favorites[id];
+        return `
+        <div class="p-5 rounded-2xl card-bg flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
+          <div class="flex items-center gap-3 min-w-[220px]">
+            <div class="w-12 h-12 rounded-xl bg-navy-800 flex items-center justify-center text-2xl">${o.icon || '📱'}</div>
+            <div>
+              <h4 class="font-bold text-white">${o.name}</h4>
+              <div class="text-xs text-slate-400">${o.category || 'Genel'} • Skor: <span class="text-gold font-bold">${o.score}</span></div>
+            </div>
           </div>
-          <button onclick="toggleFavorite(${o.id})" class="text-rose-400 text-xs hover:underline">Kaldır</button>
+          <select onchange="updateFavMeta(${id}, 'status', this.value)" class="bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option ${meta.status==='İncelenecek'?'selected':''}>İncelenecek</option>
+            <option ${meta.status==='Prototip Aşamasında'?'selected':''}>Prototip Aşamasında</option>
+            <option ${meta.status==='Vazgeçildi'?'selected':''}>Vazgeçildi</option>
+          </select>
+          <input type="text" value="${(meta.note || '').replace(/"/g,'&quot;')}" oninput="updateFavMeta(${id}, 'note', this.value)" placeholder="Kişisel not ekle..." class="flex-1 w-full bg-navy-950 border border-navy-700 rounded-xl px-3 py-2 text-xs text-white focus:border-gold focus:outline-none" />
+          <div class="flex gap-2">
+            <button onclick="openDetail(${id})" class="bg-emeraldCustom text-white text-xs px-3 py-2 rounded-lg font-medium">Aç</button>
+            <button onclick="toggleFav(${id})" class="bg-navy-800 text-rose-400 text-xs px-3 py-2 rounded-lg border border-navy-700">Sil</button>
+          </div>
         </div>`;
-      }).join("");
+      }).join('');
     }
 
-    async function saveAlert(e) {
+    function toggleCompare(id) {
+      const idx = compareIds.indexOf(id);
+      if (idx > -1) {
+        compareIds.splice(idx, 1);
+      } else {
+        if (compareIds.length >= 3) {
+          showToast('En fazla 3 fırsatı yan yana karşılaştırabilirsiniz.');
+          return;
+        }
+        compareIds.push(id);
+      }
+      localStorage.setItem('fr_cmp', JSON.stringify(compareIds));
+      updateBadges();
+      renderRadar();
+      if (!document.getElementById('view-compare').classList.contains('hidden')) renderCompare();
+    }
+
+    function renderCompare() {
+      const c = document.getElementById('compare-container');
+      if (!compareIds.length) {
+        c.innerHTML = `<div class="p-10 text-center rounded-2xl card-bg text-slate-400">Karşılaştırmak için Radar ekranındaki <strong>⚖️</strong> butonuna basarak 2 veya 3 fırsat seçin.</div>`;
+        return;
+      }
+      const items = compareIds.map(id => opportunities.find(x => x.id === id)).filter(Boolean);
+      const rows = [
+        { label: 'Fırsat Skoru', fn: o => `<span class="text-gold font-extrabold">${o.score} / 100</span>` },
+        { label: 'Kategori / Platform', fn: o => `${o.category || 'Genel'} • ${o.platform || 'iOS'}` },
+        { label: '14 Gün Yorum Artışı', fn: o => `<span class="text-emerald-400 font-bold">+%${o.growth || 0}</span>` },
+        { label: 'Klon Sayısı (Rekabet)', fn: o => `${o.clones ?? 1} benzer` },
+        { label: 'Klon Zorluğu', fn: o => o.difficulty || 'Orta' },
+        { label: 'Mağaza Puanı', fn: o => `${o.rating || '4.0'} ★` },
+        { label: 'Gelir Modeli', fn: o => o.revenue || 'Abonelik' },
+        { label: 'En Büyük Şikayet', fn: o => `<span class="text-xs text-slate-300">${(Array.isArray(o.complaints) && o.complaints[0]) ? o.complaints[0].label : '-'}</span>` }
+      ];
+      c.innerHTML = `
+      <table class="w-full text-sm border-collapse card-bg rounded-2xl overflow-hidden">
+        <thead>
+          <tr class="border-b border-navy-700 bg-navy-950/60">
+            <th class="p-4 text-left text-xs uppercase text-slate-400 w-44">Kriter</th>
+            ${items.map(o => `<th class="p-4 text-left"><div class="flex items-center justify-between gap-2"><span>${o.icon || '📱'} ${o.name}</span><button onclick="toggleCompare(${o.id})" class="text-xs text-rose-400 hover:underline">Kaldır</button></div></th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(r => `<tr class="border-b border-navy-800/70"><td class="p-4 font-medium text-slate-400">${r.label}</td>${items.map(o => `<td class="p-4 text-white">${r.fn(o)}</td>`).join('')}</tr>`).join('')}
+        </tbody>
+      </table>`;
+    }
+
+    async function addAlert(e) {
       e.preventDefault();
-      const category = document.getElementById("alertCat").value.trim();
-      const max_difficulty = document.getElementById("alertDiff").value;
-      const min_growth = parseInt(document.getElementById("alertGrowth").value, 10) || 200;
-      const { error } = await sb.from("alerts").insert({ category, max_difficulty, min_growth });
-      if (error) { alert("Hata: " + error.message); return; }
-      const { data: alerts } = await sb.from("alerts").select("*").order("created_at", { ascending: false });
-      renderAlerts(alerts || []);
-      e.target.reset();
+      const category = document.getElementById('alert-cat').value;
+      const max_difficulty = document.getElementById('alert-diff').value;
+      const min_growth = Number(document.getElementById('alert-growth').value) || 200;
+      const channel = document.getElementById('alert-channel').value;
+
+      const { data, error } = await sb.from('alerts')
+        .insert({ category, max_difficulty, min_growth, channel })
+        .select()
+        .single();
+      if (error) { showToast('Hata: ' + error.message); return; }
+      alerts.unshift(data);
+      renderAlerts();
+      showToast('Alarm kuralı Supabase veritabanına kaydedildi.');
     }
 
-    function renderAlerts(alerts) {
-      const el = document.getElementById("alertList");
-      if (!alerts.length) { el.innerHTML = `<p class="text-slate-500">Kayıtlı alarm yok.</p>`; return; }
-      el.innerHTML = alerts.map(a => `<div class="flex justify-between items-center bg-slate-900/70 rounded-lg px-3 py-2 border border-slate-800">
-        <span>${a.category} • ≤${a.max_difficulty} • +${a.min_growth}%</span>
-      </div>`).join("");
+    async function deleteAlert(id) {
+      const { error } = await sb.from('alerts').delete().eq('id', id);
+      if (error) { showToast('Hata: ' + error.message); return; }
+      alerts = alerts.filter(a => a.id !== id);
+      renderAlerts();
     }
 
-    async function subscribeEmail(e) {
+    function renderAlerts() {
+      const c = document.getElementById('alerts-list');
+      if (!alerts.length) {
+        c.innerHTML = `<div class="p-6 text-center rounded-xl card-bg text-slate-400 text-sm">Kayıtlı alarm kuralı yok.</div>`;
+        return;
+      }
+      c.innerHTML = alerts.map(a => `
+        <div class="p-4 rounded-xl card-bg flex items-center justify-between gap-4">
+          <div class="text-sm">
+            <span class="font-bold text-white">${a.category || 'Tümü'}</span> • Zorluk: <span class="text-emerald-300">${a.max_difficulty || 'Kolay'}</span> • Min. Artış: <span class="text-gold">+%${a.min_growth || 200}</span>
+            <div class="text-xs text-slate-400 mt-0.5">Kanal: ${a.channel || 'Telegram'} <span class="text-gold">(Canlı gönderim yakında)</span></div>
+          </div>
+          <button onclick="deleteAlert(${a.id})" class="text-xs text-rose-400 hover:underline">Sil</button>
+        </div>
+      `).join('');
+    }
+
+    async function subscribeNewsletter(e) {
       e.preventDefault();
-      const email = document.getElementById("subEmail").value.trim();
-      const { error } = await sb.from("subscribers").insert({ email });
-      if (error) { alert("Bilgi: " + error.message); return; }
-      alert("Teşekkürler, e-posta adresiniz kaydedildi!");
+      const email = document.getElementById('sub-email').value.trim();
+      const { error } = await sb.from('subscribers').insert({ email });
+      if (error) { showToast('Bilgi: ' + error.message); return; }
       e.target.reset();
+      showToast('Bültene başarıyla kaydedildiniz!');
     }
 
-    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
-    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+    function switchView(view) {
+      ['radar', 'favorites', 'compare', 'alerts'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const nav = document.getElementById(`nav-${v}`);
+        if (nav) {
+          nav.classList.toggle('bg-navy-800', v === view);
+          nav.classList.toggle('text-gold', v === view);
+          nav.classList.toggle('text-slate-300', v !== view);
+        }
+      });
+      if (view === 'favorites') renderFavorites();
+      if (view === 'compare') renderCompare();
+      if (view === 'alerts') renderAlerts();
+    }
 
-    document.getElementById("searchInput").addEventListener("input", renderCards);
-    document.getElementById("categoryFilter").addEventListener("change", renderCards);
-    document.getElementById("difficultyFilter").addEventListener("change", renderCards);
-
+    // Başlangıç
+    switchView('radar');
     loadAllData();
   </script>
 </body>

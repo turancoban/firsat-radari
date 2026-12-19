@@ -34,7 +34,7 @@ def get_available_gemini_model():
         if "generateContent" in m.get("supportedGenerationMethods", [])
         and not any(b in m["name"].lower() for b in banned)
     ]
-    for pref in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]:
+        for pref in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.0-flash", "gemini-2.5-flash"]:
         for m in models:
             if m.endswith(pref):
                 return m

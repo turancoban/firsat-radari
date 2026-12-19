@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import time
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
@@ -14,16 +15,42 @@ SUPABASE_URL = clean_url(os.environ["SUPABASE_URL"])
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 
-APPLE_RSS_URL = "https://rss.applemarketingtools.com/api/v2/us/apps/top-free/10/apps.json"
+# En iyi 10 mobil pazar (Apple RSS ülke kodları)
+COUNTRIES = [
+    ("us", "ABD"),
+    ("gb", "İngiltere"),
+    ("ca", "Kanada"),
+    ("au", "Avustralya"),
+    ("de", "Almanya"),
+    ("fr", "Fransa"),
+    ("nl", "Hollanda"),
+    ("jp", "Japonya"),
+    ("kr", "Güney Kore"),
+    ("tr", "Türkiye"),
+]
 
-def fetch_json(url, headers=None, data=None, method="GET"):
-    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"HTTP {e.code} ({url.split('?')[0]}): {err_body}")
+BIG_BRANDS = (
+    "chatgpt", "claude", "tiktok", "instagram", "facebook", "meta", "whatsapp",
+    "youtube", "netflix", "spotify", "google", "amazon", "uber", "snapchat",
+    "telegram", "discord", "twitter", "threads", "temu", "shein", "capcut",
+    "microsoft", "apple", "cash app", "paypal", "venmo", "doordash", "roblox",
+    "binance", "revolut", "paypal", "aliexpress", "trendyol", "hepsiburada",
+    "yemeksepeti", "getir", "e-devlet", "garanti", "akbank", "ziraat", "enpara"
+)
+
+def fetch_json(url, headers=None, data=None, method="GET", retries=2):
+    for attempt in range(retries):
+        req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            if e.code == 503 and attempt < retries - 1:
+                print(f"503 yoğunluk algılandı, 8 sn beklenip tekrar deneniyor...")
+                time.sleep(8)
+                continue
+            raise RuntimeError(f"HTTP {e.code}: {err_body}")
 
 def get_available_gemini_model():
     url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
@@ -46,9 +73,9 @@ def get_available_gemini_model():
         return models[0]
     raise RuntimeError("Hesapta uygun metin Gemini modeli bulunamadı.")
 
-def analyze_with_gemini(app_name, category, model_name):
+def analyze_with_gemini(app_name, category, country_name, model_name):
     prompt = f"""
-    ABD App Store'da trend olan '{app_name}' (Kategori: {category}) uygulaması için bağımsız bir geliştiricinin klon/iyileştirme fırsatını analiz et.
+    {country_name} App Store'da yükselen '{app_name}' (Kategori: {category}) uygulaması için bağımsız bir geliştiricinin klon/iyileştirme fırsatını niş açıdan analiz et.
     Sadece geçerli bir JSON nesnesi döndür (markdown veya ```json kullanma):
     {{
       "type": "Uygulama",
@@ -72,7 +99,7 @@ def analyze_with_gemini(app_name, category, model_name):
       ]
     }}
     """
-    url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+    url = "ht" + "tps://" + f"[generativelanguage.googleapis.com/v1beta/](https://generativelanguage.googleapis.com/v1beta/){model_name}:generateContent?key={GEMINI_API_KEY}"
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"}
@@ -103,46 +130,63 @@ def main():
     model_name = get_available_gemini_model()
     print(f"Kullanılan Gemini modeli: {model_name}")
 
-    print("Apple RSS verisi çekiliyor...")
-    rss = fetch_json(APPLE_RSS_URL)
-    results = rss.get("feed", {}).get("results", [])[:5]
-
-    for app in results:
-        app_id = app.get("id")
-        name = app.get("name", "Bilinmeyen Uygulama")
-        genres = app.get("genres", [])
-        category = genres[0].get("name", "Genel") if genres else "Genel"
-        store_url = app.get("url", "")
-        external_id = f"ios-{app_id}"
-
-        print(f"Analiz ediliyor: {name} ({category})")
+    for code, cname in COUNTRIES:
+        rss_url = f"[https://rss.applemarketingtools.com/api/v2/](https://rss.applemarketingtools.com/api/v2/){code}/apps/top-free/40/apps.json"
+        print(f"\n--- {cname} ({code.upper()}) taranıyor ---")
         try:
-            ai = analyze_with_gemini(name, category, model_name)
-            record = {
-                "external_id": external_id,
-                "name": name,
-                "icon": "📱",
-                "type": ai.get("type", "Uygulama"),
-                "category": category,
-                "platform": "iOS",
-                "score": int(ai.get("score", 75)),
-                "growth": int(ai.get("growth", 150)),
-                "rating": float(ai.get("rating", 4.0)),
-                "clones": int(ai.get("clones", 2)),
-                "difficulty": ai.get("difficulty", "Orta"),
-                "revenue": ai.get("revenue", "Abonelik"),
-                "summary": ai.get("summary", ""),
-                "spark": [15, 22, 30, 45, 62, 78, 90],
-                "why_opportunity": ai.get("why_opportunity", ""),
-                "complaints": ai.get("complaints", []),
-                "roadmap": ai.get("roadmap", []),
-                "store_url": store_url,
-                "updated_at": datetime.now(timezone.utc).isoformat()
-            }
-            status = upsert_to_supabase(record)
-            print(f"Supabase kayıt başarılı ({status}): {name}")
+            rss = fetch_json(rss_url)
+            results = rss.get("feed", {}).get("results", [])
         except Exception as e:
-            print(f"Hata ({name}): {e}")
+            print(f"RSS hatası ({code}): {e}")
+            continue
+
+        picked = 0
+        for app in results:
+            name = app.get("name", "Bilinmeyen Uygulama")
+            name_low = name.lower()
+            if any(b in name_low for b in BIG_BRANDS):
+                continue
+
+            app_id = app.get("id")
+            genres = app.get("genres", [])
+            category = genres[0].get("name", "Genel") if genres else "Genel"
+            store_url = app.get("url", "")
+            external_id = f"ios-{code}-{app_id}"
+
+            print(f"Analiz ediliyor [{code.upper()}]: {name} ({category})")
+            try:
+                ai = analyze_with_gemini(name, category, cname, model_name)
+                record = {
+                    "external_id": external_id,
+                    "name": name,
+                    "icon": "📱",
+                    "type": ai.get("type", "Uygulama"),
+                    "category": category,
+                    "platform": "iOS",
+                    "country": code,
+                    "score": int(ai.get("score", 75)),
+                    "growth": int(ai.get("growth", 150)),
+                    "rating": float(ai.get("rating", 4.0)),
+                    "clones": int(ai.get("clones", 2)),
+                    "difficulty": ai.get("difficulty", "Orta"),
+                    "revenue": ai.get("revenue", "Abonelik"),
+                    "summary": ai.get("summary", ""),
+                    "spark": [15, 22, 30, 45, 62, 78, 90],
+                    "why_opportunity": ai.get("why_opportunity", ""),
+                    "complaints": ai.get("complaints", []),
+                    "roadmap": ai.get("roadmap", []),
+                    "store_url": store_url,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }
+                status = upsert_to_supabase(record)
+                print(f"Supabase kayıt başarılı ({status}): [{code.upper()}] {name}")
+                picked += 1
+                time.sleep(1.5)
+            except Exception as e:
+                print(f"Hata ({name}): {e}")
+
+            if picked >= 2:  # Ülke başı günde 2 niş uygulama (toplam ~20)
+                break
 
 if __name__ == "__main__":
     main()

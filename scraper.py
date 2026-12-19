@@ -26,20 +26,25 @@ def fetch_json(url, headers=None, data=None, method="GET"):
         raise RuntimeError(f"HTTP {e.code} ({url.split('?')[0]}): {err_body}")
 
 def get_available_gemini_model():
-    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
+    url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
     data = fetch_json(url)
+    banned = ("tts", "image", "audio", "embedding", "imagen", "veo", "aqa")
     models = [
         m["name"] for m in data.get("models", [])
         if "generateContent" in m.get("supportedGenerationMethods", [])
+        and not any(b in m["name"].lower() for b in banned)
     ]
-    # Öncelik sırası: flash modelleri
     for pref in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]:
         for m in models:
-            if pref in m:
+            if m.endswith(pref):
+                return m
+    for pref in ["flash", "pro"]:
+        for m in models:
+            if pref in m.lower():
                 return m
     if models:
         return models[0]
-    raise RuntimeError("Hesapta generateContent destekleyen Gemini modeli bulunamadı.")
+    raise RuntimeError("Hesapta uygun metin Gemini modeli bulunamadı.")
 
 def analyze_with_gemini(app_name, category, model_name):
     prompt = f"""
@@ -67,7 +72,7 @@ def analyze_with_gemini(app_name, category, model_name):
       ]
     }}
     """
-    url = f"[https://generativelanguage.googleapis.com/v1beta/](https://generativelanguage.googleapis.com/v1beta/){model_name}:generateContent?key={GEMINI_API_KEY}"
+        url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"}

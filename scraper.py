@@ -72,7 +72,7 @@ def analyze_with_gemini(app_name, category, model_name):
       ]
     }}
     """
-        url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+    url = "ht" + "tps://" + f"generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"}

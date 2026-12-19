@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <script src="[https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js](https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js)"></script>
-  <script src="[https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js](https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js)"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fırsat Radarı v2 — Niş Uygulama & Oyun Keşif Platformu</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
@@ -53,7 +53,7 @@
 
   <!-- ÜST BAR (NAVBAR) -->
   <header class="sticky top-0 z-40 bg-navy-950/90 backdrop-blur-md border-b border-gold/20">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <!-- Logo -->
       <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('radar')">
         <div class="w-9 h-9 rounded-lg gold-gradient flex items-center justify-center text-navy-950 font-extrabold text-lg shadow-lg">FR</div>
@@ -77,9 +77,10 @@
         </button>
       </nav>
 
-      <!-- Demo Modu Anahtarı -->
-      <div class="flex items-center gap-3">
-        <label class="flex items-center gap-2 cursor-pointer bg-navy-800 px-3 py-1.5 rounded-lg border border-gold/30" title="Ücretsiz ziyaretçi ve Pro abone görünümünü test et">
+      <!-- Sağ Kontroller: PDF & Temizle + Demo Modu + Pro -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button onclick="exportPdfAndMaybeClear()" class="inline-flex bg-navy-800 hover:bg-navy-700 text-gold border border-gold/40 font-semibold text-xs px-2.5 sm:px-3 py-2 rounded-lg transition whitespace-nowrap">📄 PDF & Temizle</button>
+        <label class="flex items-center gap-2 cursor-pointer bg-navy-800 px-2.5 sm:px-3 py-1.5 rounded-lg border border-gold/30" title="Ücretsiz ziyaretçi ve Pro abone görünümünü test et">
           <span class="text-xs font-medium text-slate-300 hidden sm:inline">Demo:</span>
           <span id="demo-label" class="text-xs font-bold text-slate-400">Ücretsiz</span>
           <input type="checkbox" id="pro-toggle" class="sr-only peer" onchange="toggleProMode()" />
@@ -109,7 +110,7 @@
             Bu Haftanın Niş Fırsat Radarı
             <span id="conn-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gold/15 text-gold border border-gold/30">Bağlanıyor...</span>
           </h1>
-          <p class="text-sm text-slate-300 mt-1">Son 14 günde ABD pazarında ivmelenen, düşük rekabetli ve klonlanmaya açık <span id="total-count" class="text-gold font-semibold">0</span> canlı fırsat.</p>
+          <p class="text-sm text-slate-300 mt-1">10 farklı ülkede ivmelenen, düşük rekabetli ve klonlanmaya açık <span id="total-count" class="text-gold font-semibold">0</span> canlı fırsat.</p>
         </div>
         <div class="flex gap-3 text-center">
           <div class="bg-navy-950/70 px-4 py-2 rounded-xl border border-navy-700">
@@ -124,8 +125,22 @@
       </div>
 
       <!-- Filtre ve Sıralama Barı -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 mb-6">
         <input type="text" id="search-input" oninput="renderRadar()" placeholder="Uygulama veya niş ara..." class="lg:col-span-2 bg-navy-800 border border-navy-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-gold" />
+
+        <select id="filter-country" onchange="renderRadar()" class="bg-navy-800 border border-navy-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-gold">
+          <option value="all">Tüm Ülkeler</option>
+          <option value="us">🇺🇸 ABD</option>
+          <option value="gb">🇬🇧 İngiltere</option>
+          <option value="ca">🇨🇦 Kanada</option>
+          <option value="au">🇦🇺 Avustralya</option>
+          <option value="de">🇩🇪 Almanya</option>
+          <option value="fr">🇫🇷 Fransa</option>
+          <option value="nl">🇳🇱 Hollanda</option>
+          <option value="jp">🇯🇵 Japonya</option>
+          <option value="kr">🇰🇷 Güney Kore</option>
+          <option value="tr">🇹🇷 Türkiye</option>
+        </select>
 
         <select id="filter-type" onchange="renderRadar()" class="bg-navy-800 border border-navy-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-gold">
           <option value="all">Tüm Türler</option>
@@ -374,6 +389,12 @@
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+    const COUNTRY_LABELS = {
+      us: '🇺🇸 ABD', gb: '🇬🇧 İngiltere', ca: '🇨🇦 Kanada', au: '🇦🇺 Avustralya',
+      de: '🇩🇪 Almanya', fr: '🇫🇷 Fransa', nl: '🇳🇱 Hollanda',
+      jp: '🇯🇵 Japonya', kr: '🇰🇷 G. Kore', tr: '🇹🇷 Türkiye'
+    };
+
     // STATE
     let opportunities = [];
     let isPro = false;
@@ -490,12 +511,14 @@
 
     function renderRadar() {
       const search = document.getElementById('search-input').value.toLowerCase();
+      const country = document.getElementById('filter-country').value;
       const type = document.getElementById('filter-type').value;
       const plat = document.getElementById('filter-platform').value;
       const diff = document.getElementById('filter-difficulty').value;
       const sort = document.getElementById('sort-by').value;
 
       let list = opportunities.filter(o => {
+        if (country !== 'all' && (o.country || 'us') !== country) return false;
         if (type !== 'all' && o.type !== type) return false;
         if (plat !== 'all' && o.platform !== plat) return false;
         if (diff !== 'all' && o.difficulty !== diff) return false;
@@ -522,6 +545,7 @@
         const locked = !isPro && idx >= 3;
         const isFav = !!favorites[o.id];
         const isCmp = compareIds.includes(o.id);
+        const cLabel = COUNTRY_LABELS[(o.country || 'us').toLowerCase()] || (o.country || 'US').toUpperCase();
         return `
         <article class="relative rounded-2xl card-bg p-5 flex flex-col justify-between transition duration-200">
           <div>
@@ -531,8 +555,8 @@
                 <div class="w-12 h-12 rounded-xl bg-navy-800 border border-gold/25 flex items-center justify-center text-2xl">${o.icon || '📱'}</div>
                 <div>
                   <h3 class="font-bold text-white text-base leading-tight">${o.name}</h3>
-                  <div class="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400">
-                    <span>${o.category || 'Genel'}</span> • <span>${o.platform || 'iOS'}</span>
+                  <div class="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400 flex-wrap">
+                    <span>${cLabel}</span> • <span>${o.category || 'Genel'}</span> • <span>${o.platform || 'iOS'}</span>
                   </div>
                 </div>
               </div>
@@ -587,10 +611,11 @@
       if (!activeOpp) return;
       const complaints = Array.isArray(activeOpp.complaints) ? activeOpp.complaints : [];
       const roadmap = Array.isArray(activeOpp.roadmap) ? activeOpp.roadmap : [];
+      const cLabel = COUNTRY_LABELS[(activeOpp.country || 'us').toLowerCase()] || (activeOpp.country || 'US').toUpperCase();
 
       document.getElementById('m-icon').textContent = activeOpp.icon || '📱';
       document.getElementById('m-title').textContent = activeOpp.name;
-      document.getElementById('m-platform').textContent = `${activeOpp.platform || 'iOS'} • ${activeOpp.category || 'Genel'}`;
+      document.getElementById('m-platform').textContent = `${cLabel} • ${activeOpp.platform || 'iOS'} • ${activeOpp.category || 'Genel'}`;
       document.getElementById('m-score').textContent = `${activeOpp.score || 0} / 100`;
       document.getElementById('m-sub').textContent = `14G Artış: +%${activeOpp.growth || 0} • Rakip: ${activeOpp.clones ?? 1} Klon • Zorluk: ${activeOpp.difficulty || 'Orta'}`;
       document.getElementById('m-why').textContent = activeOpp.why_opportunity || activeOpp.summary || '-';
@@ -662,6 +687,55 @@ Tasarım: Modern, koyu tema veya yüksek kontrastlı sade arayüz, tek elde kull
       const rev = Math.round(subs * price);
       document.getElementById('roi-subs').textContent = subs.toLocaleString('tr-TR');
       document.getElementById('roi-rev').textContent = `$${rev.toLocaleString('tr-TR')}`;
+    }
+
+    async function exportPdfAndMaybeClear() {
+      if (!opportunities.length) {
+        showToast('İndirilecek kayıt bulunamadı.');
+        return;
+      }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape' });
+      const dateStr = new Date().toLocaleDateString('tr-TR');
+      doc.setFontSize(14);
+      doc.text(`Firsat Radari - ${dateStr} (${opportunities.length} Kayit)`, 14, 14);
+
+      const rows = opportunities.map(o => [
+        (o.country || 'us').toUpperCase(),
+        o.name || '',
+        o.category || '',
+        String(o.score || 0),
+        `+%${o.growth || 0}`,
+        String(o.clones ?? 1),
+        o.difficulty || '',
+        (o.summary || '').slice(0, 80)
+      ]);
+
+      doc.autoTable({
+        startY: 20,
+        head: [['Ulke', 'Uygulama', 'Kategori', 'Skor', '14G Artis', 'Klon', 'Zorluk', 'Ozet']],
+        body: rows,
+        styles: { fontSize: 8 }
+      });
+
+      doc.save(`firsat-radari-${new Date().toISOString().slice(0, 10)}.pdf`);
+      showToast('PDF indirildi!');
+
+      setTimeout(async () => {
+        if (confirm('PDF indirildi. Veritabanındaki tüm fırsat kayıtlarını (opportunities) şimdi temizlemek ister misiniz?')) {
+          const { error } = await sb.from('opportunities').delete().neq('id', 0);
+          if (error) {
+            showToast('Silme hatası: ' + error.message);
+            return;
+          }
+          opportunities = [];
+          favorites = {};
+          updateHeroStats();
+          updateBadges();
+          renderRadar();
+          showToast('Veritabanı temizlendi.');
+        }
+      }, 600);
     }
 
     async function toggleFav(id) {
@@ -756,7 +830,7 @@ Tasarım: Modern, koyu tema veya yüksek kontrastlı sade arayüz, tek elde kull
       const items = compareIds.map(id => opportunities.find(x => x.id === id)).filter(Boolean);
       const rows = [
         { label: 'Fırsat Skoru', fn: o => `<span class="text-gold font-extrabold">${o.score} / 100</span>` },
-        { label: 'Kategori / Platform', fn: o => `${o.category || 'Genel'} • ${o.platform || 'iOS'}` },
+        { label: 'Ülke / Kategori', fn: o => `${COUNTRY_LABELS[(o.country || 'us').toLowerCase()] || 'US'} • ${o.category || 'Genel'}` },
         { label: '14 Gün Yorum Artışı', fn: o => `<span class="text-emerald-400 font-bold">+%${o.growth || 0}</span>` },
         { label: 'Klon Sayısı (Rekabet)', fn: o => `${o.clones ?? 1} benzer` },
         { label: 'Klon Zorluğu', fn: o => o.difficulty || 'Orta' },

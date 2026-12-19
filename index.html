@@ -79,70 +79,12 @@
 
       <!-- Sağ Kontroller -->
       <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-        <button onclick="    function trClean(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/ğ/g, 'g').replace(/Ğ/g, 'G')
-        .replace(/ü/g, 'u').replace(/Ü/g, 'U')
-        .replace(/ş/g, 's').replace(/Ş/g, 'S')
-        .replace(/ı/g, 'i').replace(/İ/g, 'I')
-        .replace(/ö/g, 'o').replace(/Ö/g, 'O')
-        .replace(/ç/g, 'c').replace(/Ç/g, 'C');
-    }
-
-    async function exportPdfAndMaybeClear() {
-      if (!opportunities.length) {
-        showToast('İndirilecek kayıt bulunamadı.');
-        return;
-      }
-
-      const shouldClear = confirm('PDF indirildikten sonra Supabase veritabanındaki mevcut kayıtlar da temizlensin mi?\n\n(Tamam = PDF indir ve sil / İptal = Sadece PDF indir)');
-
-      const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({ orientation: 'landscape' });
-      const dateStr = new Date().toLocaleDateString('tr-TR');
-      doc.setFontSize(14);
-      doc.text(trClean(`Firsat Radari - ${dateStr} (${opportunities.length} Kayit)`), 14, 14);
-
-      const rows = opportunities.map(o => [
-        (o.country || 'us').toUpperCase(),
-        trClean(o.name || ''),
-        trClean(o.category || ''),
-        String(o.score || 0),
-        `+%${o.growth || 0}`,
-        String(o.clones ?? 1),
-        trClean(o.difficulty || ''),
-        trClean((o.summary || '').slice(0, 75))
-      ]);
-
-      doc.autoTable({
-        startY: 20,
-        head: [['Ulke', 'Uygulama', 'Kategori', 'Skor', '14G Artis', 'Klon', 'Zorluk', 'Ozet']],
-        body: rows,
-        styles: { fontSize: 8 }
-      });
-
-      if (shouldClear) {
-        const { error } = await sb.from('opportunities').delete().neq('id', 0);
-        if (error) {
-          showToast('Silme hatası: ' + error.message);
-        } else {
-          opportunities = [];
-          favorites = {};
-          updateHeroStats();
-          updateBadges();
-          renderRadar();
-          showToast('PDF indiriliyor ve veritabanı temizlendi.');
-        }
-      }
-
-      doc.save(`firsat-radari-${new Date().toISOString().slice(0, 10)}.pdf`);
-    }" class="inline-flex bg-navy-800 hover:bg-navy-700 text-gold border border-gold/40 font-semibold text-[11px] sm:text-xs px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap">📄 <span class="hidden sm:inline ml-1">PDF & Temizle</span><span class="sm:hidden ml-1">PDF</span></button>
+        <button onclick="exportPdfAndMaybeClear()" class="inline-flex bg-navy-800 hover:bg-navy-700 text-gold border border-gold/40 font-semibold text-[11px] sm:text-xs px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap">📄 <span class="hidden sm:inline ml-1">PDF & Temizle</span><span class="sm:hidden ml-1">PDF</span></button>
         <label class="flex items-center gap-1.5 cursor-pointer bg-navy-800 px-2 sm:px-3 py-1.5 rounded-lg border border-gold/30 whitespace-nowrap" title="Ücretsiz ziyaretçi ve Pro abone görünümünü test et">
           <span class="text-xs font-medium text-slate-300 hidden sm:inline">Demo:</span>
           <span id="demo-label" class="text-[11px] sm:text-xs font-bold text-slate-400">Ücretsiz</span>
           <input type="checkbox" id="pro-toggle" class="sr-only peer" onchange="toggleProMode()" />
-          <div class="relative w-8 h-4.5 sm:w-9 sm:h-5 bg-navy-700 rounded-full peer peer-checked:bg-emeraldCustom-light after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3.5 sm:after:h-4 after:w-3.5 sm:after:w-4 after:transition-all peer-checked:after:translate-x-3.5 sm:peer-checked:after:translate-x-4"></div>
+          <div class="relative w-8 h-4 sm:w-9 sm:h-5 bg-navy-700 rounded-full peer peer-checked:bg-emeraldCustom-light after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 sm:after:h-4 after:w-3 sm:after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
         </label>
         <button onclick="openPaywall()" class="hidden sm:inline-flex gold-gradient text-navy-950 font-bold text-xs px-3.5 py-2 rounded-lg shadow hover:opacity-95 transition">Pro'ya Geç</button>
       </div>
@@ -526,7 +468,7 @@
       isPro = document.getElementById('pro-toggle').checked;
       const lbl = document.getElementById('demo-label');
       lbl.textContent = isPro ? 'PRO AKTİF' : 'Ücretsiz';
-      lbl.className = isPro ? 'text-xs font-bold text-emerald-400' : 'text-xs font-bold text-slate-400';
+      lbl.className = isPro ? 'text-[11px] sm:text-xs font-bold text-emerald-400' : 'text-[11px] sm:text-xs font-bold text-slate-400';
       renderRadar();
       showToast(isPro ? 'Demo Modu: Pro görünüm açıldı.' : 'Demo Modu: Ücretsiz ziyaretçi görünümü.');
     }
@@ -747,26 +689,40 @@ Tasarım: Modern, koyu tema veya yüksek kontrastlı sade arayüz, tek elde kull
       document.getElementById('roi-rev').textContent = `$${rev.toLocaleString('tr-TR')}`;
     }
 
+    function trClean(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/ğ/g, 'g').replace(/Ğ/g, 'G')
+        .replace(/ü/g, 'u').replace(/Ü/g, 'U')
+        .replace(/ş/g, 's').replace(/Ş/g, 'S')
+        .replace(/ı/g, 'i').replace(/İ/g, 'I')
+        .replace(/ö/g, 'o').replace(/Ö/g, 'O')
+        .replace(/ç/g, 'c').replace(/Ç/g, 'C');
+    }
+
     async function exportPdfAndMaybeClear() {
       if (!opportunities.length) {
         showToast('İndirilecek kayıt bulunamadı.');
         return;
       }
+
+      const shouldClear = confirm('PDF indirildikten sonra Supabase veritabanındaki mevcut kayıtlar da temizlensin mi?\n\n(Tamam = PDF indir ve sil / İptal = Sadece PDF indir)');
+
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: 'landscape' });
       const dateStr = new Date().toLocaleDateString('tr-TR');
       doc.setFontSize(14);
-      doc.text(`Firsat Radari - ${dateStr} (${opportunities.length} Kayit)`, 14, 14);
+      doc.text(trClean(`Firsat Radari - ${dateStr} (${opportunities.length} Kayit)`), 14, 14);
 
       const rows = opportunities.map(o => [
         (o.country || 'us').toUpperCase(),
-        o.name || '',
-        o.category || '',
+        trClean(o.name || ''),
+        trClean(o.category || ''),
         String(o.score || 0),
         `+%${o.growth || 0}`,
         String(o.clones ?? 1),
-        o.difficulty || '',
-        (o.summary || '').slice(0, 80)
+        trClean(o.difficulty || ''),
+        trClean((o.summary || '').slice(0, 75))
       ]);
 
       doc.autoTable({
@@ -776,24 +732,21 @@ Tasarım: Modern, koyu tema veya yüksek kontrastlı sade arayüz, tek elde kull
         styles: { fontSize: 8 }
       });
 
-      doc.save(`firsat-radari-${new Date().toISOString().slice(0, 10)}.pdf`);
-      showToast('PDF indirildi!');
-
-      setTimeout(async () => {
-        if (confirm('PDF indirildi. Veritabanındaki tüm fırsat kayıtlarını (opportunities) şimdi temizlemek ister misiniz?')) {
-          const { error } = await sb.from('opportunities').delete().neq('id', 0);
-          if (error) {
-            showToast('Silme hatası: ' + error.message);
-            return;
-          }
+      if (shouldClear) {
+        const { error } = await sb.from('opportunities').delete().neq('id', 0);
+        if (error) {
+          showToast('Silme hatası: ' + error.message);
+        } else {
           opportunities = [];
           favorites = {};
           updateHeroStats();
           updateBadges();
           renderRadar();
-          showToast('Veritabanı temizlendi.');
+          showToast('PDF indiriliyor ve veritabanı temizlendi.');
         }
-      }, 600);
+      }
+
+      doc.save(`firsat-radari-${new Date().toISOString().slice(0, 10)}.pdf`);
     }
 
     async function toggleFav(id) {

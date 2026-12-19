@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fırsat Radarı — Mobil Uygulama & Oyun Analiz Paneli</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { background-color: #070b14; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .glass { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.14); }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- Üst Menü -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-xl shadow-lg">📡</div>
+        <div>
+          <h1 class="text-lg font-bold text-white tracking-tight">Fırsat Radarı</h1>
+          <p class="text-xs text-slate-400">Canlı Supabase + Gemini AI Analiz Akışı</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="connStatus" class="px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Bağlanıyor...</span>
+        <button onclick="openModal('alertModal')" class="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition">🔔 Alarm Kur</button>
+        <button onclick="openModal('favModal')" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition">⭐ Favoriler (<span id="favCount">0</span>)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 mt-6 space-y-6">
+    <!-- Özet Kartları -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-slate-400">Toplam Fırsat</p>
+        <p id="statTotal" class="text-2xl font-bold text-white mt-1">-</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-slate-400">Ortalama Skor</p>
+        <p id="statAvgScore" class="text-2xl font-bold text-emerald-400 mt-1">-</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-slate-400">Kolay MVP</p>
+        <p id="statEasy" class="text-2xl font-bold text-cyan-400 mt-1">-</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-slate-400">Son Güncelleme</p>
+        <p id="statUpdated" class="text-sm font-semibold text-slate-200 mt-2">-</p>
+      </div>
+    </section>
+
+    <!-- Filtreler -->
+    <section class="glass rounded-2xl p-4 flex flex-col md:flex-row gap-3">
+      <input id="searchInput" type="text" placeholder="Uygulama adı, kategori veya özet ara..."
+        class="flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+      <select id="categoryFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+        <option value="ALL">Tüm Kategoriler</option>
+      </select>
+      <select id="difficultyFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+        <option value="ALL">Tüm Zorluklar</option>
+        <option value="Kolay">Kolay</option>
+        <option value="Orta">Orta</option>
+        <option value="Zor">Zor</option>
+      </select>
+      <button onclick="loadAllData()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">↻ Yenile</button>
+    </section>
+
+    <!-- Fırsat Kartları Listesi -->
+    <section id="cardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="col-span-full text-center py-16 text-slate-400">Veriler Supabase'den yükleniyor...</div>
+    </section>
+
+    <!-- Bülten Aboneliği -->
+    <section class="glass rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div>
+        <h3 class="text-base font-bold text-white">Haftalık Fırsat Bülteni</h3>
+        <p class="text-xs text-slate-400 mt-1">Skoru 85+ olan yeni mobil uygulama fırsatlarını e-posta olarak kaydedin.</p>
+      </div>
+      <form onsubmit="subscribeEmail(event)" class="flex w-full md:w-auto gap-2">
+        <input id="subEmail" type="email" required placeholder="ornek@mail.com"
+          class="flex-1 md:w-64 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold">Abone Ol</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Detay Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 relative">
+      <button onclick="closeModal('detailModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- Favoriler Modal -->
+  <div id="favModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 relative">
+      <button onclick="closeModal('favModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
+      <h2 class="text-lg font-bold text-white">⭐ Kaydedilen Favoriler</h2>
+      <div id="favList" class="space-y-3 text-sm text-slate-300"></div>
+    </div>
+  </div>
+
+  <!-- Alarm Modal -->
+  <div id="alertModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-6 space-y-4 relative">
+      <button onclick="closeModal('alertModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">✕</button>
+      <h2 class="text-lg font-bold text-white">🔔 Yeni Alarm Kuralı</h2>
+      <form onsubmit="saveAlert(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Kategori</label>
+          <input id="alertCat" type="text" value="Tümü" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Maksimum Zorluk</label>
+          <select id="alertDiff" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+            <option value="Kolay">Kolay</option>
+            <option value="Orta">Orta</option>
+            <option value="Zor">Zor</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Minimum Büyüme (%)</label>
+          <input id="alertGrowth" type="number" value="200" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Alarmı Veritabanına Kaydet</button>
+      </form>
+      <div id="alertList" class="pt-3 border-t border-slate-800 space-y-2 text-xs text-slate-300"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SUPABASE BAĞLANTI AYARLARI
+    // Sadece aşağıya Supabase Publishable Key (sb_publis...) değerinizi yapıştırın
+    // =========================================================================
+    const SUPABASE_URL = "https://zuldhwmyujvxbwixmuym.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UDggflNMx_xgXSOleBr-QA_eG27qvCM";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+    let allOpportunities = [];
+    let favoritesMap = new Map();
+
+    function makeSparkline(values) {
+      const arr = Array.isArray(values) && values.length ? values : [10, 25, 40, 55, 70, 85];
+      const max = Math.max(...arr, 1);
+      const pts = arr.map((v, i) => {
+        const x = (i / (arr.length - 1 || 1)) * 100;
+        const y = 30 - (v / max) * 26;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      return `<svg viewBox="0 0 100 32" class="w-24 h-8 overflow-visible">
+        <polyline fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+      </svg>`;
+    }
+
+    async function loadAllData() {
+      const statusEl = document.getElementById("connStatus");
+      try {
+        const { data: opps, error: oppErr } = await sb
+          .from("opportunities")
+          .select("*")
+          .order("score", { ascending: false });
+
+        if (oppErr) throw oppErr;
+        allOpportunities = opps || [];
+
+        const { data: favs } = await sb.from("favorites").select("*");
+        favoritesMap = new Map((favs || []).map(f => [f.opportunity_id, f]));
+
+        const { data: alerts } = await sb.from("alerts").select("*").order("created_at", { ascending: false });
+        renderAlerts(alerts || []);
+
+        statusEl.textContent = "🟢 Canlı Bağlantı";
+        statusEl.className = "px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+
+        populateCategories();
+        updateStats();
+        renderCards();
+        renderFavs();
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "🔴 Bağlantı Hatası";
+        statusEl.className = "px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+        document.getElementById("cardsGrid").innerHTML = `
+          <div class="col-span-full glass rounded-2xl p-6 text-center text-rose-300 text-sm">
+            Veri çekilemedi: <strong>${err.message || err}</strong><br/>
+            <span class="text-slate-400 text-xs block mt-2">index.html içindeki SUPABASE_PUBLISHABLE_KEY alanını doğru doldurduğunuzdan emin olun.</span>
+          </div>`;
+      }
+    }
+
+    function populateCategories() {
+      const select = document.getElementById("categoryFilter");
+      const current = select.value;
+      const cats = [...new Set(allOpportunities.map(o => o.category).filter(Boolean))].sort();
+      select.innerHTML = `<option value="ALL">Tüm Kategoriler</option>` + cats.map(c => `<option value="${c}">${c}</option>`).join("");
+      if (cats.includes(current)) select.value = current;
+    }
+
+    function updateStats() {
+      document.getElementById("statTotal").textContent = allOpportunities.length;
+      document.getElementById("favCount").textContent = favoritesMap.size;
+      const avg = allOpportunities.length
+        ? Math.round(allOpportunities.reduce((s, o) => s + (o.score || 0), 0) / allOpportunities.length)
+        : 0;
+      document.getElementById("statAvgScore").textContent = avg;
+      document.getElementById("statEasy").textContent = allOpportunities.filter(o => o.difficulty === "Kolay").length;
+      if (allOpportunities[0]?.updated_at) {
+        const d = new Date(allOpportunities[0].updated_at);
+        document.getElementById("statUpdated").textContent = d.toLocaleDateString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+      }
+    }
+
+    function renderCards() {
+      const q = document.getElementById("searchInput").value.toLowerCase();
+      const cat = document.getElementById("categoryFilter").value;
+      const diff = document.getElementById("difficultyFilter").value;
+
+      const filtered = allOpportunities.filter(o => {
+        const matchQ = !q || (o.name + " " + o.category + " " + o.summary).toLowerCase().includes(q);
+        const matchCat = cat === "ALL" || o.category === cat;
+        const matchDiff = diff === "ALL" || o.difficulty === diff;
+        return matchQ && matchCat && matchDiff;
+      });
+
+      const grid = document.getElementById("cardsGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400">Filtreye uygun fırsat bulunamadı.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(o => {
+        const isFav = favoritesMap.has(o.id);
+        const diffColor = o.difficulty === "Kolay" ? "text-emerald-300 bg-emerald-500/15" : o.difficulty === "Orta" ? "text-amber-300 bg-amber-500/15" : "text-rose-300 bg-rose-500/15";
+        return `
+        <article class="glass rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-emerald-500/40 transition">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center text-2xl">${o.icon || "📱"}</div>
+                <div>
+                  <h3 class="font-bold text-white leading-tight">${o.name}</h3>
+                  <p class="text-xs text-slate-400 mt-0.5">${o.platform} • ${o.category}</p>
+                </div>
+              </div>
+              <div class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-sm">${o.score}</div>
+            </div>
+            <p class="text-sm text-slate-300 mt-3 line-clamp-2">${o.summary || ""}</p>
+          </div>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md ${diffColor}">${o.difficulty}</span>
+                <span class="text-slate-400">📈 +${o.growth}%</span>
+                <span class="text-slate-400">⭐ ${o.rating}</span>
+              </div>
+              ${makeSparkline(o.spark)}
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openDetail(${o.id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">Detay & AI Analiz</button>
+              <button onclick="toggleFavorite(${o.id})" class="px-3 py-2 rounded-xl border ${isFav ? "bg-amber-500/20 border-amber-500/40 text-amber-300" : "bg-slate-900 border-slate-700 text-slate-400"} text-xs transition">${isFav ? "★" : "☆"}</button>
+            </div>
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    function openDetail(id) {
+      const o = allOpportunities.find(x => x.id === id);
+      if (!o) return;
+      const complaints = Array.isArray(o.complaints) ? o.complaints : [];
+      const roadmap = Array.isArray(o.roadmap) ? o.roadmap : [];
+      document.getElementById("detailContent").innerHTML = `
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">${o.icon || "📱"}</span>
+          <div>
+            <h2 class="text-xl font-bold text-white">${o.name}</h2>
+            <p class="text-xs text-slate-400">${o.platform} • ${o.category} • Gelir: ${o.revenue || "Abonelik"} • Skor: <strong class="text-emerald-400">${o.score}</strong></p>
+          </div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-4 border border-slate-800">
+          <h4 class="text-xs font-bold text-emerald-400 uppercase mb-1">Neden Şimdi Fırsat?</h4>
+          <p class="text-sm text-slate-200 leading-relaxed">${o.why_opportunity || o.summary || "-"}</p>
+        </div>
+        <div>
+          <h4 class="text-xs font-bold text-amber-400 uppercase mb-2">Kullanıcı Şikayetleri (Review Mining)</h4>
+          <div class="space-y-2">
+            ${complaints.map(c => `
+              <div>
+                <div class="flex justify-between text-xs text-slate-300 mb-1"><span>${c.label}</span><span class="font-bold">%${c.pct}</span></div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-amber-400" style="width:${c.pct}%"></div></div>
+              </div>`).join("") || `<p class="text-xs text-slate-500">Şikayet verisi yok.</p>`}
+          </div>
+        </div>
+        <div>
+          <h4 class="text-xs font-bold text-cyan-400 uppercase mb-2">MVP Yol Haritası</h4>
+          <ul class="list-disc list-inside space-y-1 text-sm text-slate-300">
+            ${roadmap.map(r => `<li>${r}</li>`).join("") || `<li>Yol haritası verisi yok.</li>`}
+          </ul>
+        </div>
+        ${o.store_url ? `<a href="${o.store_url}" target="_blank" class="inline-block px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Mağazada Görüntüle ↗</a>` : ""}
+      `;
+      openModal("detailModal");
+    }
+
+    async function toggleFavorite(oppId) {
+      if (favoritesMap.has(oppId)) {
+        await sb.from("favorites").delete().eq("opportunity_id", oppId);
+        favoritesMap.delete(oppId);
+      } else {
+        const { data } = await sb.from("favorites").insert({ opportunity_id: oppId, status: "İncelenecek" }).select().single();
+        if (data) favoritesMap.set(oppId, data);
+      }
+      updateStats();
+      renderCards();
+      renderFavs();
+    }
+
+    function renderFavs() {
+      const list = document.getElementById("favList");
+      if (!favoritesMap.size) {
+        list.innerHTML = `<p class="text-slate-500 text-xs">Henüz favori eklemediniz.</p>`;
+        return;
+      }
+      list.innerHTML = [...favoritesMap.values()].map(f => {
+        const o = allOpportunities.find(x => x.id === f.opportunity_id);
+        if (!o) return "";
+        return `<div class="bg-slate-900/70 rounded-xl p-3 flex items-center justify-between border border-slate-800">
+          <div>
+            <p class="font-bold text-white text-sm">${o.icon || "📱"} ${o.name}</p>
+            <p class="text-xs text-slate-400">Durum: ${f.status} • Skor: ${o.score}</p>
+          </div>
+          <button onclick="toggleFavorite(${o.id})" class="text-rose-400 text-xs hover:underline">Kaldır</button>
+        </div>`;
+      }).join("");
+    }
+
+    async function saveAlert(e) {
+      e.preventDefault();
+      const category = document.getElementById("alertCat").value.trim();
+      const max_difficulty = document.getElementById("alertDiff").value;
+      const min_growth = parseInt(document.getElementById("alertGrowth").value, 10) || 200;
+      const { error } = await sb.from("alerts").insert({ category, max_difficulty, min_growth });
+      if (error) { alert("Hata: " + error.message); return; }
+      const { data: alerts } = await sb.from("alerts").select("*").order("created_at", { ascending: false });
+      renderAlerts(alerts || []);
+      e.target.reset();
+    }
+
+    function renderAlerts(alerts) {
+      const el = document.getElementById("alertList");
+      if (!alerts.length) { el.innerHTML = `<p class="text-slate-500">Kayıtlı alarm yok.</p>`; return; }
+      el.innerHTML = alerts.map(a => `<div class="flex justify-between items-center bg-slate-900/70 rounded-lg px-3 py-2 border border-slate-800">
+        <span>${a.category} • ≤${a.max_difficulty} • +${a.min_growth}%</span>
+      </div>`).join("");
+    }
+
+    async function subscribeEmail(e) {
+      e.preventDefault();
+      const email = document.getElementById("subEmail").value.trim();
+      const { error } = await sb.from("subscribers").insert({ email });
+      if (error) { alert("Bilgi: " + error.message); return; }
+      alert("Teşekkürler, e-posta adresiniz kaydedildi!");
+      e.target.reset();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+    document.getElementById("searchInput").addEventListener("input", renderCards);
+    document.getElementById("categoryFilter").addEventListener("change", renderCards);
+    document.getElementById("difficultyFilter").addEventListener("change", renderCards);
+
+    loadAllData();
+  </script>
+</body>
+</html>
